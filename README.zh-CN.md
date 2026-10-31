@@ -2,7 +2,7 @@
 
 [English](README.md) | [繁體中文](README.zh-TW.md) | 简体中文
 
-Claude Code 新手安全配置包。CLAUDE.md 规则 + 预构建 hooks，在凭据泄露前就拦截。
+Claude Code 新手安全配置包。CLAUDE.md 规则加上预构建 hooks，在凭据泄露前就拦截。
 
 ## 先看这个视频（建议）
 
@@ -10,33 +10,43 @@ Claude Code 新手安全配置包。CLAUDE.md 规则 + 预构建 hooks，在凭�
 
 ## 为什么需要这个
 
-Claude Code 每次读取文件，内容都会发送到 Anthropic 服务器。默认没有任何防护，只要你（或 Claude）不小心请求，它就会去读你的 `.env`、`.clasprc.json`，或任何文件名含 "secret" 的文件。
+Claude Code 每次读取文件，内容都会发送到 Anthropic 服务器。默认没有任何防护，只要你或 Claude 不小心请求，它就会去读你的 `.env`、`.clasprc.json`，或任何文件名含 "secret" 的文件。
 
-这个 starter pack 从两个层面堵死这个漏洞：
+这个配置包用规则加五个 hook 堵住这些漏洞：
 
-1. **`CLAUDE.md` 规则** — 告诉 Claude 哪些东西不能碰，包括用 Bash 绕过的方式（`cat .env` 和 `Read .env` 同样会泄露）
-2. **`block_sensitive_read` hook** — 在 Claude 尝试读取前，OS 层直接拦截
-3. **`pre_push_safety` hook** — 每次 `git push` 前扫描 25+ 种 API key 格式，确保没有凭据进 repo
+| 防线 | 拦什么 |
+| --- | --- |
+| `CLAUDE.md` 规则 | 告诉 Claude 哪些东西不能碰 |
+| `block_sensitive_read` | 用 Read、Grep、Glob 读凭据文件 |
+| `bash_security_gate` | `cat .env` 这类 shell 读取；`rm -rf`、`git reset --hard`、force push 前先问你 |
+| `block_sensitive_write` | Claude 创建或修改凭据文件 |
+| `block_sensitive_prompt` | 发送含真实 API key 的消息 |
+| `pre_push_safety` | `git push` 夹带密钥、凭据文件，或你的真名、电脑名称 |
 
 ## 快速开始
+
+需要 macOS 或 Linux，并装有 `python3`。Windows 尚未测试。
 
 这个 repo 内置 `CLAUDE.md`，让 Claude Code 知道如何安装。最简单的方式：
 
 ```bash
-git clone https://github.com/<YOUR_USERNAME>/claude-code-security-starter
+git clone https://github.com/yyu0310/claude-code-security-starter
 cd claude-code-security-starter
 claude  # 用 Claude Code 打开这个目录
 ```
 
-然后说：**「帮我安装」** — Claude 会自动复制 hooks、配置禁读目录、合并 settings。
+然后说 **「帮我安装」**，Claude 会自动复制 hooks、配置禁读目录、合并 settings。
+
+### 更新旧版
+
+在这个文件夹跑 `git pull`，用 Claude Code 打开这里，再说一次 **「帮我安装」**。你的 `FORBIDDEN_DIRS` 清单会保留。旧版只防 Read 工具，`cat .env` 拦不到。
 
 ### 手动安装
 
 ```bash
 # 1. 复制 hooks
 mkdir -p ~/.claude/hooks
-cp hooks/block_sensitive_read.sh ~/.claude/hooks/
-cp hooks/pre_push_safety.sh ~/.claude/hooks/
+cp hooks/*.sh ~/.claude/hooks/
 chmod +x ~/.claude/hooks/*.sh
 
 # 2. 配置禁读目录
@@ -49,33 +59,69 @@ cp CLAUDE.md.template /path/to/your/project/CLAUDE.md
 # 替换所有 <PLACEHOLDER>
 ```
 
+装完要重启 Claude Code。想检查 hooks 是否正常，执行 `python3 tests/run_tests.py`，里面只用假密钥。
+
 ## 文件说明
 
 | 文件 | 用途 |
 |------|------|
 | `CLAUDE.md.template` | 贴进你项目 `CLAUDE.md` 的安全规则 |
-| `hooks/block_sensitive_read.sh` | 拦截 Read 工具读取 `.env`、凭据、自定义禁读路径 |
-| `hooks/pre_push_safety.sh` | `git push` 前扫描 25+ 种 API key / token 格式 |
-| `settings.example.json` | Hook 接线配置（合并进 `settings.json`） |
+| `hooks/block_sensitive_read.sh` | 拦截 Read、Grep、Glob 读取 `.env`、凭据、自定义禁读路径 |
+| `hooks/bash_security_gate.sh` | 拦截 shell 读取凭据文件，破坏性命令先问你 |
+| `hooks/block_sensitive_write.sh` | 拦截 Write、Edit 改动凭据文件 |
+| `hooks/block_sensitive_prompt.sh` | 拦截含真实 API key 的消息 |
+| `hooks/pre_push_safety.sh` | `git push` 前扫描 25+ 种 API key、token 格式与你的身份信息 |
+| `settings.example.json` | Hook 接线配置，合并进 `settings.json` |
+| `tests/run_tests.py` | 用假密钥测试每个 hook |
 
 ## 拦截范围
 
 ### block_sensitive_read.sh
 
-- 你加进 `FORBIDDEN_DIRS` 的任何目录（如 `~/secrets/`）
+- 你加进 `FORBIDDEN_DIRS` 的任何目录，例如 `~/secrets/`
 - 你加进 `FORBIDDEN_FILES` 的特定文件名
 - `.env` 和 `.env.*`
 - `.clasprc*`（Google clasp OAuth token）
 - `credentials.json`、`service-account.json`
 - 任何文件名含有 `secret`、`credential`、`token`、`key` 的文件
 
+### bash_security_gate.sh
+
+- 命令提到 `.env`、`.clasprc`、`credentials.json`、`service-account.json` 或 `FORBIDDEN_DIRS` 路径时，除非里面的程序都在少数安全名单上（例如 `ls`、`stat`、`git add`），否则拦截。文件名不分大小写
+- `rm -rf`、`git reset --hard`、force push 前先问你
+
+### block_sensitive_write.sh
+
+- `.env`、`.env.*`、`.clasprc*`、`credentials.json`、`service-account.json` 和 `FORBIDDEN_DIRS` 路径
+- `.env.example`、`.env.sample`、`.env.template` 可以写
+
+Claude 写过的文件会被 Claude Code 追踪。如果你之后把真实密钥贴进那个文件并保存，内容可能被回报进对话。凭据文件请自己创建。
+
+### block_sensitive_prompt.sh
+
+Anthropic 和 OpenAI 密钥、GitHub token、AWS 密钥、Slack token、Google API key、私钥。单纯讨论 `sk-` 这类前缀不会被拦，因为每条规则都要符合真实密钥的长度。
+
 ### pre_push_safety.sh
 
 扫描格式涵盖：AWS、Google API、Anthropic、OpenAI、GitHub、GitLab、Stripe、SendGrid、Twilio、Slack、HuggingFace、Perplexity、Replicate、npm、Telegram Bot、HashiCorp Vault、PEM 私钥、数据库连接字符串（MongoDB、PostgreSQL、MySQL），以及通用 `api_key = "..."` 格式。
 
+作者栏含你的电脑名称的 commit 也会被拦。把真名加进 `IDENTITY_PATTERN`，真名也会一起拦。
+
+## 做不到的事
+
+这些 hook 是模式匹配，不是沙盒。凭据还是要放在项目以外的地方。
+
+- 从上层文件夹递归搜索，仍可能搜到凭据文件
+- 用变量拼出来的路径、`cat cred*.json` 这类通配符、`cred''entials.json` 这类拆字，以及 `echo x > .env` 这类 shell 重定向，都抓不到
+- 藏在 `bash -c '...'` 里的 push 不会被扫描
+- 拦不住 prompt injection。你打开的文件仍可能试图指挥 Claude，hook 只能拦下它要求的部分动作，例如读取密钥
+- 没有 `python3` 时，hook 会全部放行。装完请跑测试确认
+
+因为是匹配文字，只是提到凭据文件名的无害命令也会被拦，例如 `grep -n credentials.json README.md`。
+
 ## Hook 运作原理
 
-Claude Code hooks 是在特定生命周期事件执行的 shell script。Hook 返回 exit code `2` 会**取消**工具调用，并把输出送回给 Claude 作为上下文。
+Claude Code hooks 是在特定生命周期事件执行的 shell script。Hook 返回 exit code `2` 会**取消**这个动作，并把 stderr 送回给 Claude 作为上下文。
 
 ```
 PreToolUse → hook 执行 → exit 2 → 工具调用取消
