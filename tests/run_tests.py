@@ -17,6 +17,7 @@ FAKE_GITHUB = "ghp_" + "a1B2" * 9
 FAKE_GOOGLE = "AIza" + "b2C3d4E5" * 4 + "abc"
 FAKE_AWS = "AKIA" + "ABCDEFGHIJKLMNOP"
 FAKE_ANTHROPIC = "sk-ant-" + "abcdefgh12345678" * 2
+FAKE_PEM_HEADER = "-" * 5 + "BEGIN RSA " + "PRIVATE" + " KEY" + "-" * 5
 
 
 def run(hook, payload, cwd=None, hooks_dir=HOOKS):
@@ -112,7 +113,7 @@ with tempfile.TemporaryDirectory() as tmp:
 # block_sensitive_prompt.sh
 for label, value in [("GitHub", FAKE_GITHUB), ("Google", FAKE_GOOGLE), ("AWS", FAKE_AWS), ("Anthropic", FAKE_ANTHROPIC)]:
     check(f"prompt blocks a {label} key", prompt_blocked(f"here is my log {value}"))
-check("prompt blocks a private key", prompt_blocked("-----BEGIN RSA PRIVATE KEY-----"))
+check("prompt blocks a private key", prompt_blocked(FAKE_PEM_HEADER))
 check("prompt allows talking about prefixes", not prompt_blocked("Why do OpenAI keys start with sk- and AWS with AKIA?"))
 check("prompt allows normal text", not prompt_blocked("Fix the bug in src/main.py"))
 
