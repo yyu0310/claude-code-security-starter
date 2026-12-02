@@ -86,6 +86,8 @@ def check(seg):
         if not seg:
             return []
         verb, args = os.path.basename(seg[0]).lower(), seg[1:]  # macOS runs ENV and PrintEnv as env and printenv
+        if verb == "command" and any(re.fullmatch(r"-[a-zA-Z]*[vV][a-zA-Z]*", a) for a in args[:1]):
+            return []  # command -v env only looks the program up
         if verb in WRAPPERS:
             value_options, skip = WRAPPERS[verb]
             seg = args

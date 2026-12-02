@@ -157,6 +157,12 @@ for command in ["printenv OPENAI_API_KEY", "printenv GITHUB_TOKEN", "printenv aw
 for command in ["printenv HOME", "printenv PATH", "printenv PYTHONPATH", "printenv SHELL USER", "printenv LANG", "printenv PATCH_LEVEL",
                 "printenv PWD", "printenv OLDPWD", "declare -p HOME", "typeset -p PATH", "declare -x API_KEY=abc"]:
     check(f"gate allows printenv of a plain variable: {command}", gate(command) == "allow")
+# Looking a program up is not running it.
+for command in ["command -v env", "command -v printenv", "type env", "which env", "command -V env", "command -pv env", "type printenv",
+                "which printenv"]:
+    check(f"gate allows looking up a program: {command}", gate(command) == "allow")
+for command in ["command env", "command -p env", "command printenv"]:
+    check(f"gate still denies command running a dump: {command}", gate(command) == "deny")
 # Wrapper commands that just run the next command.
 for command in ["timeout 5 env", "timeout -k 1 5 printenv", "timeout 5s env", "watch -n 1 env", "watch 'env | sort'", "stdbuf -oL env",
                 "stdbuf -o L printenv", "arch -arm64 env", "arch -x86_64 printenv", "caffeinate -i env", "caffeinate -t 5 printenv",
