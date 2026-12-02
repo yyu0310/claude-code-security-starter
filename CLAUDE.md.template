@@ -24,6 +24,8 @@
 - `.env`、`.env.*`（任何環境變數檔）
 - 任何檔名含有 `secret`、`credential`、`token`、`key` 的檔案
 - `credentials.json`、`service-account.json`
+- SSH 私鑰：`id_rsa`、`id_ed25519`、`id_ecdsa`、`id_dsa`（含任何字尾，`.pub` 公鑰除外）
+- `~/.config/gh/hosts.yml`（GitHub CLI 的登入 token）
 
 讀取這些檔案會將內容送至 Anthropic 伺服器，造成憑證外洩。
 
