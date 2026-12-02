@@ -7,7 +7,8 @@
 # Wire up: see settings.example.json
 
 # ── User config ───────────────────────────────────────────────────────────────
-# Directories: any path containing one of these strings is blocked.
+# Directories: any path containing one of these strings is blocked, ignoring case.
+# A symlink is followed first, so a link that points into one of these folders is blocked too.
 # bash_security_gate.sh and block_sensitive_write.sh read this same list.
 FORBIDDEN_DIRS=(
   # "secrets"
@@ -24,7 +25,7 @@ INPUT=$(cat)
 
 # Grep's search text isn't checked, or searching for the word "token" would be blocked.
 CANDIDATES=$(printf '%s' "$INPUT" | python3 -c "
-import json, sys
+import json, os, sys
 try:
     data = json.load(sys.stdin)
 except ValueError:
@@ -36,7 +37,14 @@ if tool == 'Glob':
     items.append(tool_input.get('pattern'))
 if tool == 'Grep':
     items.append(tool_input.get('glob'))
-print('\n'.join(item for item in items if item))
+paths = [item for item in items if item]
+# Also check where each path really points, so a symlink into a protected folder is caught.
+cwd = data.get('cwd') or ''
+for item in list(paths):
+    real = os.path.realpath(os.path.join(cwd, os.path.expanduser(item)))
+    if real not in paths:
+        paths.append(real)
+print('\n'.join(paths))
 " 2>/dev/null)
 
 [[ -z "$CANDIDATES" ]] && exit 0
@@ -50,7 +58,8 @@ while IFS= read -r CANDIDATE; do
   PATH_LOWER=$(printf '%s' "$CANDIDATE" | tr '[:upper:]' '[:lower:]')
 
   for dir in "${FORBIDDEN_DIRS[@]}"; do
-    if [[ "$CANDIDATE" == *"$dir"* ]]; then
+    DIR_LOWER=$(printf '%s' "$dir" | tr '[:upper:]' '[:lower:]')
+    if [[ "$PATH_LOWER" == *"$DIR_LOWER"* ]]; then
       REASON="Path is inside a forbidden directory ($dir)"
     fi
   done

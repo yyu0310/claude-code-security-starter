@@ -155,6 +155,36 @@ with tempfile.TemporaryDirectory() as tmp:
     code = run("block_sensitive_write.sh", {"tool_input": {"file_path": "/h/secrets/a.txt"}}, hooks_dir=tmp)[0]
     check("write reuses FORBIDDEN_DIRS", code == 2)
 
+# FORBIDDEN_DIRS ignores case and follows symlinks.
+with tempfile.TemporaryDirectory() as tmp:
+    shutil.copy(os.path.join(HOOKS, "block_sensitive_read.sh"), tmp)
+    path = os.path.join(tmp, "block_sensitive_read.sh")
+    text = open(path, encoding="utf-8").read().replace('  # "secrets"\n', '  "secrets"\n')
+    open(path, "w", encoding="utf-8").write(text)
+    vault, other = os.path.join(tmp, "secrets"), os.path.join(tmp, "other")
+    os.makedirs(vault)
+    os.makedirs(other)
+    for folder in (vault, other):
+        open(os.path.join(folder, "note.txt"), "w").write("x\n")
+    os.symlink(vault, os.path.join(tmp, "shortcut"))
+    os.symlink(os.path.join(vault, "note.txt"), os.path.join(tmp, "linked_note.txt"))
+
+    def dir_blocked(tool="Read", cwd=None, **tool_input):
+        payload = {"tool_name": tool, "tool_input": tool_input}
+        if cwd:
+            payload["cwd"] = cwd
+        return run("block_sensitive_read.sh", payload, hooks_dir=tmp)[0] == 2
+
+    check("read blocks a file in a forbidden folder", dir_blocked(file_path=os.path.join(vault, "note.txt")))
+    check("read blocks a symlinked folder", dir_blocked(file_path=os.path.join(tmp, "shortcut", "note.txt")))
+    check("read blocks a symlinked file", dir_blocked(file_path=os.path.join(tmp, "linked_note.txt")))
+    check("grep blocks a symlinked folder", dir_blocked("Grep", path=os.path.join(tmp, "shortcut"), pattern="x"))
+    check("read blocks a relative symlink path", dir_blocked(cwd=tmp, file_path="shortcut/note.txt"))
+    check("read blocks a forbidden folder in other case", dir_blocked(file_path="/h/SECRETS/a.txt"))
+    check("read blocks mixed case", dir_blocked(file_path="/h/Secrets/a.txt"))
+    check("read allows a file outside the forbidden folders", not dir_blocked(file_path=os.path.join(other, "note.txt")))
+    check("read allows a normal file with the folder in its content", not dir_blocked("Grep", path=other, pattern="secrets"))
+
 # block_sensitive_prompt.sh
 for label, value in [("GitHub", FAKE_GITHUB), ("Google", FAKE_GOOGLE), ("AWS", FAKE_AWS), ("Anthropic", FAKE_ANTHROPIC)]:
     check(f"prompt blocks a {label} key", prompt_blocked(f"here is my log {value}"))
