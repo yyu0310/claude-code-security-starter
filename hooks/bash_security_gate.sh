@@ -50,7 +50,8 @@ fi
 # ── Environment dumps ─────────────────────────────────────────────────────────
 # env, printenv, export -p, declare -p, set and gh auth token print every variable or a login token
 # into the conversation. Naming one variable (printenv HOME, env FOO=1 cmd, export FOO=1) is fine,
-# except printenv on a name that looks like a secret (key, token, secret, passw, credential, pat).
+# except printenv and declare -p on a name that looks like a secret (key, token, secret, pass, pwd,
+# credential, auth, database_url, pat).
 # The check reads shell words, so a quoted "env" or python's defaultdict(set) doesn't trigger it.
 # Known gaps: alias, xargs env, and any command that builds the word at run time.
 ENV_DUMP_CHECK='
@@ -63,8 +64,9 @@ WRAPPERS = {"sudo": {"-u", "-g"}, "nice": {"-n"}, "command": set(), "builtin": s
             "nohup": set(), "time": set(), "!": set(), "{": set(), "if": set(), "then": set(),
             "else": set(), "elif": set(), "do": set(), "while": set(), "until": set()}
 ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
-# Variable names that hold secrets. "pat" counts only as a word (GH_PAT), so PATH stays allowed.
-SECRET_NAME = re.compile(r"key|token|secret|passw|credential|(^|[_-])pat($|[_-])", re.I)
+# Variable names that hold secrets. "pat" and "pwd" count only as words (GH_PAT, DB_PWD), so PATH,
+# PWD and OLDPWD stay allowed.
+SECRET_NAME = re.compile(r"key|token|secret|pass|credential|auth|database_url|[_-]pwd|pwd[_-]|(^|[_-])pat($|[_-])", re.I)
 
 
 def tokens(text):
@@ -104,6 +106,8 @@ def check(seg):
         return ["export"]
     if verb in ("declare", "typeset") and not pos and (not args or "p" in flags or "x" in flags):
         return [verb]
+    if verb in ("declare", "typeset") and "p" in flags and any(SECRET_NAME.search(name.split("=")[0]) for name in pos):
+        return [verb + " of a secret variable"]
     if verb == "set" and not args:
         return ["set"]
     if verb == "gh" and (args[:2] == ["auth", "token"]

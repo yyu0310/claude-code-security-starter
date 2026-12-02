@@ -154,8 +154,13 @@ for command in ["env FOO=1 python3 main.py", "env -u FOO make", "printenv HOME",
 for command in ["printenv OPENAI_API_KEY", "printenv GITHUB_TOKEN", "printenv aws_secret_access_key", "printenv DB_PASSWORD",
                 "printenv GH_PAT", "printenv HOME API_TOKEN", "env printenv MY_CREDENTIALS"]:
     check(f"gate denies printenv of a secret variable: {command}", gate(command) == "deny")
-for command in ["printenv HOME", "printenv PATH", "printenv PYTHONPATH", "printenv SHELL USER", "printenv LANG", "printenv PATCH_LEVEL"]:
+for command in ["printenv HOME", "printenv PATH", "printenv PYTHONPATH", "printenv SHELL USER", "printenv LANG", "printenv PATCH_LEVEL",
+                "printenv PWD", "printenv OLDPWD", "declare -p HOME", "typeset -p PATH", "declare -x API_KEY=abc"]:
     check(f"gate allows printenv of a plain variable: {command}", gate(command) == "allow")
+# More secret-looking names, and declare -p or typeset -p on them.
+for command in ["printenv MY_PASS", "printenv PGPASSWORD", "printenv DB_PWD", "printenv AUTH_HEADER", "printenv DATABASE_URL",
+                "declare -p API_KEY", "typeset -p GH_TOKEN", "declare -p DB_PASSWORD", "declare -px SECRET_VALUE", "typeset -p DATABASE_URL"]:
+    check(f"gate denies a secret-named variable: {command}", gate(command) == "deny")
 # macOS ignores case in command names, so ENV and PrintEnv really run env and printenv.
 for command in ["ENV", "PrintEnv", "PRINTENV", "Env FOO=1", "/usr/bin/ENV", "sudo ENV", "FOO=1 PrintEnv", "env PRINTENV", "PrintEnv OPENAI_API_KEY"]:
     check(f"gate denies a mixed-case environment dump: {command}", gate(command) == "deny")
