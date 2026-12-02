@@ -74,6 +74,8 @@ for name in ("id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", "id_ed25519_work", "I
 check("grep blocks an SSH private key path", read_blocked("Grep", path="/home/a/.ssh/id_rsa", pattern="x"))
 for name in ("id_rsa.pub", "id_ed25519.pub", "known_hosts", "config"):
     check(f"read allows {name}", not read_blocked("Read", file_path=f"/home/a/.ssh/{name}"))
+for name in ("id_rsa.bak", "id_ed25519.old", "id_ecdsa.pem"):
+    check(f"read blocks the private key copy {name}", read_blocked("Read", file_path=f"/home/a/.ssh/{name}"))
 check("read blocks the gh CLI hosts.yml", read_blocked("Read", file_path="/home/a/.config/gh/hosts.yml"))
 check("read blocks the gh CLI hosts.yml via ~", read_blocked("Read", file_path="~/.config/gh/hosts.yml"))
 check("read allows the gh CLI config.yml", not read_blocked("Read", file_path="/home/a/.config/gh/config.yml"))
@@ -103,6 +105,10 @@ check("gate denies a key name with a suffix", gate("cat ~/.ssh/id_ed25519_work")
 check("gate denies an uppercase key name", gate("cat ~/.ssh/ID_RSA") == "deny")
 check("gate denies a key read after cd", gate("cd ~/.ssh && cat id_ecdsa") == "deny")
 check("gate denies cat of the gh CLI hosts.yml", gate("cat ~/.config/gh/hosts.yml") == "deny")
+for name in ("id_rsa.bak", "id_ed25519.old", "id_ecdsa.pem", "id_rsa_work.bak", "id_dsa.backup", "ID_RSA.OLD"):
+    check(f"gate denies a private key copy: {name}", gate(f"cat ~/.ssh/{name}") == "deny")
+for name in ("id_rsa.pub", "ID_RSA.PUB", "id_ed25519_work.pub", "id_ecdsa.pub"):
+    check(f"gate allows a public key: {name}", gate(f"cat ~/.ssh/{name}") == "allow")
 check("gate allows cat of a public key", gate("cat ~/.ssh/id_rsa.pub") == "allow")
 check("gate allows ls of a private key", gate("ls -la ~/.ssh/id_ed25519") == "allow")
 check("gate allows ssh-add of a private key", gate("ssh-add ~/.ssh/id_ed25519") == "allow")

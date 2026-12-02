@@ -149,10 +149,13 @@ if [ -n "$ENV_HIT" ]; then
 fi
 
 # ── Sensitive files ───────────────────────────────────────────────────────────
-# SSH private keys have no keyword in the name. A dot after the name (id_rsa.pub) means a public key.
+# SSH private keys have no keyword in the name. id_rsa, id_ed25519, id_ecdsa and id_dsa count with any
+# suffix (.bak, .old, .pem), the same as in block_sensitive_read.sh. Only a name ending in .pub is a
+# public key, so those names are cut out of the command before matching.
 # ssh -i <key> is denied too, because ssh can't be told apart from a reader. ssh-add and ssh-keygen pass.
+KEY_NAME='[iI][dD]_([rR][sS][aA]|[eE][dD]25519|[eE][cC][dD][sS][aA]|[dD][sS][aA])'
 PATTERN='\.env([^a-zA-Z0-9_-]|$)|\.clasprc|credentials\.json|service-account\.json'
-PATTERN="$PATTERN|id_(rsa|ed25519|ecdsa|dsa)[a-zA-Z0-9_-]*([^.a-zA-Z0-9_-]|\$)|\.config/gh/hosts\.yml"
+PATTERN="$PATTERN|id_(rsa|ed25519|ecdsa|dsa)|\.config/gh/hosts\.yml"
 
 # Reuse the folder list from block_sensitive_read.sh, so there's one place to edit.
 FORBIDDEN_DIRS=()
@@ -165,7 +168,7 @@ for dir in "${FORBIDDEN_DIRS[@]}"; do
 done
 
 # Example files hold no real values. macOS treats CREDENTIALS.JSON and credentials.json as one file.
-if printf '%s' "$COMMAND" | sed -E 's/\.env\.(example|sample|template)//g' | grep -qiE "$PATTERN"; then
+if printf '%s' "$COMMAND" | sed -E "s/\.env\.(example|sample|template)//g; s/${KEY_NAME}[a-zA-Z0-9_-]*\.[pP][uU][bB]//g" | grep -qiE "$PATTERN"; then
   # Split on shell separators and check every verb. These verbs can't print a file's contents.
   # cp, find and file stay off the list: cp x /dev/stdout, find -exec and file -f all can.
   while IFS= read -r segment; do
