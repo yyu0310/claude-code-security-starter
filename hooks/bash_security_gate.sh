@@ -78,6 +78,18 @@ def tokens(text):
     return list(lex)
 
 
+def words(args, value_options):
+    """The plain words of a command, with options and their values left out."""
+    out, i = [], 0
+    while i < len(args):
+        if args[i].startswith("-"):
+            i += 2 if args[i] in value_options else 1
+        else:
+            out.append(args[i])
+            i += 1
+    return out
+
+
 def check(seg):
     seg = list(seg)
     while True:
@@ -119,9 +131,15 @@ def check(seg):
         return [verb + " of a secret variable"]
     if verb == "set" and not args:
         return ["set"]
-    if verb == "gh" and (args[:2] == ["auth", "token"]
-                         or (args[:2] == ["auth", "status"] and ("-t" in args or "--show-token" in args))):
-        return ["gh auth token"]
+    if verb == "gh":
+        sub = words(args, {"-R", "--repo", "--hostname", "-h"})[:2]
+        shows_token = any(a == "-t" or a.startswith("--show-token") for a in args)
+        if sub in (["auth", "token"], ["auth", "git-credential"]) or (sub == ["auth", "status"] and shows_token):
+            return ["gh auth token"]
+    if verb == "git":
+        sub = words(args, {"-C", "-c", "--git-dir", "--work-tree", "--namespace"})[:2]
+        if sub == ["credential", "fill"] or (sub[:1] and sub[0].startswith("credential-") and sub[1:] == ["get"]):
+            return ["git credential"]
     if verb in SHELLS:
         for i, arg in enumerate(args[:-1]):
             if re.fullmatch(r"-[a-z]*c", arg):

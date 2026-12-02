@@ -157,6 +157,16 @@ for command in ["printenv OPENAI_API_KEY", "printenv GITHUB_TOKEN", "printenv aw
 for command in ["printenv HOME", "printenv PATH", "printenv PYTHONPATH", "printenv SHELL USER", "printenv LANG", "printenv PATCH_LEVEL",
                 "printenv PWD", "printenv OLDPWD", "declare -p HOME", "typeset -p PATH", "declare -x API_KEY=abc"]:
     check(f"gate allows printenv of a plain variable: {command}", gate(command) == "allow")
+# Commands that print a stored login token, even with global flags in front.
+for command in ["gh auth status --show-token", "gh auth status -t", "gh -R x auth token", "gh auth token --hostname h",
+                "gh --hostname h auth token", "gh auth status --hostname h -t", "gh auth git-credential get", "git credential fill",
+                "git -C x credential fill", "git credential-osxkeychain get", "git -c credential.helper= credential fill",
+                "echo url | git credential fill"]:
+    check(f"gate denies a stored-token printout: {command}", gate(command) == "deny")
+for command in ["gh auth status", "gh auth login", "gh auth status --hostname h", "gh -R x repo view", "gh repo view auth",
+                "git credential approve", "git credential reject", "git credential-osxkeychain store", "git status",
+                "git config user.name x"]:
+    check(f"gate allows gh and git without a token printout: {command}", gate(command) == "allow")
 # Looking a program up is not running it.
 for command in ["command -v env", "command -v printenv", "type env", "which env", "command -V env", "command -pv env", "type printenv",
                 "which printenv"]:
