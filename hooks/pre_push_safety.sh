@@ -27,10 +27,12 @@ except ValueError:
     pass
 " 2>/dev/null)
 
+# git 'push' and git "push" run the same push, so take the quotes off that one word first.
+UNQUOTED=$(printf '%s' "$COMMAND" | sed -E "s/(git[[:space:]]+([^;&|\"']*[[:space:]])?)'push'/\1push/g; s/(git[[:space:]]+([^;&|\"']*[[:space:]])?)\"push\"/\1push/g")
 # Drop quoted text so echo "git push" doesn't trigger a scan. That also hides bash -c 'git push'.
-UNQUOTED=$(printf '%s' "$COMMAND" | sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g")
-# A slash before git covers a full path such as /usr/bin/git push.
-printf '%s' "$UNQUOTED" | grep -qE '(^|[;&|(){/[:space:]])git[[:space:]]+([^;&|]*[[:space:]])?push([[:space:]]|$)' || exit 0
+UNQUOTED=$(printf '%s' "$UNQUOTED" | sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g")
+# git can follow a slash (/usr/bin/git push), a backslash (\git push) or a bracket, and push can end at ; & | or ).
+printf '%s' "$UNQUOTED" | grep -qE '(^|[;&|(){/\\[:space:]])git[[:space:]]+([^;&|]*[[:space:]])?push([[:space:];&|)]|$)' || exit 0
 
 # The hook runs where the session started, so follow `git -C dir` or `cd dir &&` to the real repo.
 TARGET_DIR=$(printf '%s' "$COMMAND" | sed -nE 's/.*git[[:space:]]+-C[[:space:]]+("([^"]*)"|'\''([^'\'']*)'\''|([^[:space:]]+)).*/\2\3\4/p' | head -1)

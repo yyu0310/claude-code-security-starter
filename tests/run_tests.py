@@ -305,6 +305,18 @@ for label, template in [
     ("git -C", 'git -C "{}" push origin main'),
 ]:
     check(f"push scans a command with {label}", push_blocked(f"value {FAKE_GITHUB}\n", template=template))
+for label, template in [
+    ("push then a semicolon", 'git -C "{}" push; echo done'),
+    ("push then &&", 'git -C "{}" push&& echo done'),
+    ("push then a pipe", 'git -C "{}" push|cat'),
+    ("push then a background &", 'git -C "{}" push&'),
+    ("a bracketed push", '(git -C "{}" push)'),
+    ("a quoted subcommand", 'cd "{}" && git \'push\' origin main'),
+    ("a double-quoted subcommand", 'cd "{}" && git "push" origin main'),
+    ("a backslash before git", 'cd "{}" && \\git push origin main'),
+]:
+    check(f"push scans a command with {label}", push_blocked(f"value {FAKE_GITHUB}\n", template=template))
+check("push ignores single-quoted git push text", run("pre_push_safety.sh", {"tool_input": {"command": "echo 'git push'"}})[1] == "")
 check("push allows .env.example", not push_blocked("A=YOUR_KEY_HERE\n", ".env.example"))
 check("push scans the whole repo from a subfolder", push_blocked(f"value {FAKE_GITHUB}\n", subdir="sub"))
 check("push from a subfolder allows normal content", not push_blocked("hello\n", subdir="sub"))
