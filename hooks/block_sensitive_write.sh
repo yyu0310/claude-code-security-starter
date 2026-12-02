@@ -12,13 +12,20 @@
 # Wire up: see settings.example.json
 
 INPUT=$(cat)
-FILE_PATH=$(printf '%s' "$INPUT" | python3 -c "
-import json, sys
+# Line 1 is the path as given. Line 2 is where it really points (symlinks resolved).
+PATHS=$(printf '%s' "$INPUT" | python3 -c "
+import json, os, sys
 try:
-    print((json.load(sys.stdin).get('tool_input') or {}).get('file_path') or '')
+    data = json.load(sys.stdin)
 except ValueError:
-    pass
+    sys.exit()
+path = (data.get('tool_input') or {}).get('file_path') or ''
+if path:
+    print(path)
+    print(os.path.realpath(os.path.join(data.get('cwd') or '', os.path.expanduser(path))))
 " 2>/dev/null)
+FILE_PATH=$(printf '%s\n' "$PATHS" | sed -n 1p)
+REAL_PATH=$(printf '%s\n' "$PATHS" | sed -n 2p)
 [[ -z "$FILE_PATH" ]] && exit 0
 
 BASENAME=$(basename "$FILE_PATH")
@@ -34,9 +41,13 @@ if [ -f "$READ_HOOK" ]; then
   eval "$(sed -n '/^FORBIDDEN_DIRS=(/,/^)/p' "$READ_HOOK")"
 fi
 
+# A folder name matches in any case, in the path as given or in its real location.
+FILE_LOWER=$(printf '%s' "$FILE_PATH" | tr '[:upper:]' '[:lower:]')
+REAL_LOWER=$(printf '%s' "$REAL_PATH" | tr '[:upper:]' '[:lower:]')
 BLOCKED=""
 for dir in "${FORBIDDEN_DIRS[@]}"; do
-  [[ "$FILE_PATH" == *"$dir"* ]] && BLOCKED=1
+  DIR_LOWER=$(printf '%s' "$dir" | tr '[:upper:]' '[:lower:]')
+  [[ "$FILE_LOWER" == *"$DIR_LOWER"* || "$REAL_LOWER" == *"$DIR_LOWER"* ]] && BLOCKED=1
 done
 if [[ "$LOWER" == ".env" ]] || [[ "$LOWER" == .env.* ]] || [[ "$LOWER" == .clasprc* ]] \
   || [[ "$LOWER" == "credentials.json" ]] || [[ "$LOWER" == "service-account.json" ]]; then

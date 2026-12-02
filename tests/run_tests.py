@@ -163,7 +163,8 @@ with tempfile.TemporaryDirectory() as tmp:
 
 # FORBIDDEN_DIRS ignores case and follows symlinks.
 with tempfile.TemporaryDirectory() as tmp:
-    shutil.copy(os.path.join(HOOKS, "block_sensitive_read.sh"), tmp)
+    for name in ("block_sensitive_read.sh", "block_sensitive_write.sh"):
+        shutil.copy(os.path.join(HOOKS, name), tmp)
     path = os.path.join(tmp, "block_sensitive_read.sh")
     text = open(path, encoding="utf-8").read().replace('  # "secrets"\n', '  "secrets"\n')
     open(path, "w", encoding="utf-8").write(text)
@@ -190,6 +191,21 @@ with tempfile.TemporaryDirectory() as tmp:
     check("read blocks mixed case", dir_blocked(file_path="/h/Secrets/a.txt"))
     check("read allows a file outside the forbidden folders", not dir_blocked(file_path=os.path.join(other, "note.txt")))
     check("read allows a normal file with the folder in its content", not dir_blocked("Grep", path=other, pattern="secrets"))
+
+    def write_dir_blocked(cwd=None, **tool_input):
+        payload = {"tool_name": "Write", "tool_input": tool_input}
+        if cwd:
+            payload["cwd"] = cwd
+        return run("block_sensitive_write.sh", payload, hooks_dir=tmp)[0] == 2
+
+    check("write blocks a new file in a forbidden folder", write_dir_blocked(file_path=os.path.join(vault, "new.txt")))
+    check("write blocks a new file through a symlinked folder", write_dir_blocked(file_path=os.path.join(tmp, "shortcut", "new.txt")))
+    check("write blocks an existing file through a symlinked file", write_dir_blocked(file_path=os.path.join(tmp, "linked_note.txt")))
+    check("write blocks a relative symlink path", write_dir_blocked(cwd=tmp, file_path="shortcut/new.txt"))
+    check("write blocks a forbidden folder in other case", write_dir_blocked(file_path="/h/SECRETS/a.txt"))
+    check("write blocks mixed case", write_dir_blocked(file_path="/h/Secrets/a.txt"))
+    check("write allows a file outside the forbidden folders", not write_dir_blocked(file_path=os.path.join(other, "new.txt")))
+    check("write allows a relative path outside the forbidden folders", not write_dir_blocked(cwd=other, file_path="new.txt"))
 
 # block_sensitive_prompt.sh
 for label, value in [("GitHub", FAKE_GITHUB), ("Google", FAKE_GOOGLE), ("AWS", FAKE_AWS), ("Anthropic", FAKE_ANTHROPIC)]:
