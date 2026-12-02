@@ -209,8 +209,10 @@ def git(repo, *args):
     subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
 
 
-def push_blocked(content, filename="note.txt", extra_config=None, template='cd "{}" && git push origin main', subdir=None):
-    """The change is committed at the repo root. With subdir, the command runs from that subfolder."""
+def push_blocked(content, filename="note.txt", extra_config=None, template='cd "{}" && git push origin main', subdir=None,
+                 new_branch=False):
+    """The change is committed at the repo root. With subdir, the command runs from that subfolder.
+    With new_branch, the change goes on a branch the remote doesn't have yet, so the other scan path runs."""
     with tempfile.TemporaryDirectory() as tmp:
         origin, work = os.path.join(tmp, "origin.git"), os.path.join(tmp, "work")
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", origin], check=True)
@@ -227,6 +229,10 @@ def push_blocked(content, filename="note.txt", extra_config=None, template='cd "
         git(work, "push", "-q", "origin", "main")
         if extra_config:
             git(work, "config", *extra_config)
+        if new_branch:
+            git(work, "checkout", "-q", "-b", "feature")
+            template = template.replace("origin main", "origin feature")
+        os.makedirs(os.path.dirname(os.path.join(work, filename)), exist_ok=True)
         open(os.path.join(work, filename), "w").write(content)
         git(work, "add", ".")
         git(work, "commit", "-qm", "change")
@@ -251,6 +257,11 @@ check("push allows .env.example", not push_blocked("A=YOUR_KEY_HERE\n", ".env.ex
 check("push scans the whole repo from a subfolder", push_blocked(f"value {FAKE_GITHUB}\n", subdir="sub"))
 check("push from a subfolder allows normal content", not push_blocked("hello\n", subdir="sub"))
 check("push from a subfolder still blocks a sensitive filename", push_blocked("A=1\n", ".env", subdir="sub"))
+check("push blocks a .env in a non-ASCII folder", push_blocked("A=1\n", "資料/.env"))
+check("push blocks a .env in a non-ASCII folder on a new branch", push_blocked("A=1\n", "資料/.env", new_branch=True))
+check("push blocks a .env on a new branch", push_blocked("A=1\n", ".env", new_branch=True))
+check("push allows normal content in a non-ASCII folder", not push_blocked("hello\n", "資料/note.txt"))
+check("push allows normal content on a new branch", not push_blocked("hello\n", new_branch=True))
 check("push blocks an uppercase .ENV", push_blocked("A=1\n", ".ENV"))
 check("push blocks CREDENTIALS.JSON", push_blocked("{}\n", "CREDENTIALS.JSON"))
 check("push allows an uppercase .ENV.EXAMPLE", not push_blocked("A=YOUR_KEY_HERE\n", ".ENV.EXAMPLE"))

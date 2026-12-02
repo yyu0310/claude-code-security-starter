@@ -56,12 +56,14 @@ REMOTE_REF="origin/$BRANCH"
 BLOCKED=0
 
 if git rev-parse "$REMOTE_REF" >/dev/null 2>&1; then
-  CHANGED_FILES=$(git diff --name-only "$REMOTE_REF"..HEAD 2>/dev/null)
+  # core.quotepath=false keeps non-ASCII names as they are. Git would otherwise quote them as "\344\270..."
+  # and a name such as .env at the end of that path would no longer match.
+  CHANGED_FILES=$(git -c core.quotepath=false diff --name-only "$REMOTE_REF"..HEAD 2>/dev/null)
   DIFF_CONTENT=$(git diff "$REMOTE_REF"..HEAD 2>/dev/null)
   AUTHORS=$(git log --format='%h %an <%ae> committer:%cn <%ce>' "$REMOTE_REF"..HEAD 2>/dev/null)
 else
   # A new branch: everything not on a remote yet is about to leave.
-  CHANGED_FILES=$(git log --name-only --format= HEAD --not --remotes 2>/dev/null | sort -u)
+  CHANGED_FILES=$(git -c core.quotepath=false log --name-only --format= HEAD --not --remotes 2>/dev/null | sort -u)
   DIFF_CONTENT=$(git log -p --format= HEAD --not --remotes 2>/dev/null)
   AUTHORS=$(git log --format='%h %an <%ae> committer:%cn <%ce>' HEAD --not --remotes 2>/dev/null)
 fi
