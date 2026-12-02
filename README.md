@@ -92,7 +92,7 @@ Restart Claude Code after installing. To check the hooks, run `python3 tests/run
 ### bash_security_gate.sh
 
 - Any command that mentions `.env`, `.clasprc`, `credentials.json`, `service-account.json`, an SSH private key, `~/.config/gh/hosts.yml` or a `FORBIDDEN_DIRS` path, unless every program in it is on a short safe list such as `ls`, `stat`, `ssh-add` and `git add`. Upper and lower case count as the same name
-- Commands that print every environment variable or a login token: `env`, `printenv`, `export` and `export -p`, `declare -p` and `declare -x`, `typeset -p`, `set` with no arguments, and `gh auth token`. Naming one variable is fine: `printenv HOME`, `env FOO=1 cmd`, `export FOO=1`
+- Commands that print every environment variable or a login token: `env`, `printenv`, `export` and `export -p`, `declare -p` and `declare -x`, `typeset -p`, `set` with no arguments, and `gh auth token`. Naming one variable is fine: `printenv HOME`, `env FOO=1 cmd`, `export FOO=1`. The exception is `printenv` on a name containing `key`, `token`, `secret`, `passw`, `credential` or a `PAT` word, such as `printenv OPENAI_API_KEY`, which is denied
 - Asks you before `rm -rf` (also when typed as `\rm`), `git reset --hard` and force push. If another check denies the same command, the deny wins
 
 ### block_sensitive_write.sh

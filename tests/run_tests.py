@@ -144,6 +144,12 @@ for command in ["env FOO=1 python3 main.py", "env -u FOO make", "printenv HOME",
                 "declare -p FOO", "declare -x FOO=1", "set -e", "set -o pipefail", "gh auth status", "gh auth login",
                 "echo env", "git commit -m 'set up env'", "python3 -c 'd = defaultdict(set)'", "ls > env.txt"]:
     check(f"gate allows a single variable or a setting: {command}", gate(command) == "allow")
+# printenv on a variable that holds a secret prints the secret, so those names are denied.
+for command in ["printenv OPENAI_API_KEY", "printenv GITHUB_TOKEN", "printenv aws_secret_access_key", "printenv DB_PASSWORD",
+                "printenv GH_PAT", "printenv HOME API_TOKEN", "env printenv MY_CREDENTIALS"]:
+    check(f"gate denies printenv of a secret variable: {command}", gate(command) == "deny")
+for command in ["printenv HOME", "printenv PATH", "printenv PYTHONPATH", "printenv SHELL USER", "printenv LANG", "printenv PATCH_LEVEL"]:
+    check(f"gate allows printenv of a plain variable: {command}", gate(command) == "allow")
 
 with tempfile.TemporaryDirectory() as tmp:
     for name in ("bash_security_gate.sh", "block_sensitive_read.sh", "block_sensitive_write.sh"):

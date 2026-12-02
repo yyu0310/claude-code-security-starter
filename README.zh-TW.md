@@ -90,7 +90,7 @@ cp CLAUDE.md.template /path/to/your/project/CLAUDE.md
 ### bash_security_gate.sh
 
 - 指令提到 `.env`、`.clasprc`、`credentials.json`、`service-account.json`、SSH 私鑰、`~/.config/gh/hosts.yml` 或 `FORBIDDEN_DIRS` 路徑時，除非裡面的程式都在少數安全名單上（例如 `ls`、`stat`、`ssh-add`、`git add`），否則攔截。檔名不分大小寫
-- 會印出全部環境變數或登入 token 的指令：`env`、`printenv`、`export` 與 `export -p`、`declare -p` 與 `declare -x`、`typeset -p`、不帶參數的 `set`、`gh auth token`。只指定一個變數就放行：`printenv HOME`、`env FOO=1 cmd`、`export FOO=1`
+- 會印出全部環境變數或登入 token 的指令：`env`、`printenv`、`export` 與 `export -p`、`declare -p` 與 `declare -x`、`typeset -p`、不帶參數的 `set`、`gh auth token`。只指定一個變數就放行：`printenv HOME`、`env FOO=1 cmd`、`export FOO=1`。例外是 `printenv` 帶的變數名含 `key`、`token`、`secret`、`passw`、`credential` 或單獨的 `PAT` 字樣，例如 `printenv OPENAI_API_KEY`，會被擋
 - `rm -rf`（寫成 `\rm` 也算）、`git reset --hard`、force push 前先問你。同一條指令只要有別的檢查判定要擋，就以擋下為準
 
 ### block_sensitive_write.sh

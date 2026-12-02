@@ -49,7 +49,8 @@ fi
 
 # ── Environment dumps ─────────────────────────────────────────────────────────
 # env, printenv, export -p, declare -p, set and gh auth token print every variable or a login token
-# into the conversation. Naming one variable (printenv HOME, env FOO=1 cmd, export FOO=1) is fine.
+# into the conversation. Naming one variable (printenv HOME, env FOO=1 cmd, export FOO=1) is fine,
+# except printenv on a name that looks like a secret (key, token, secret, passw, credential, pat).
 # The check reads shell words, so a quoted "env" or python's defaultdict(set) doesn't trigger it.
 # Known gaps: alias, xargs env, and any command that builds the word at run time.
 ENV_DUMP_CHECK='
@@ -62,6 +63,8 @@ WRAPPERS = {"sudo": {"-u", "-g"}, "nice": {"-n"}, "command": set(), "builtin": s
             "nohup": set(), "time": set(), "!": set(), "{": set(), "if": set(), "then": set(),
             "else": set(), "elif": set(), "do": set(), "while": set(), "until": set()}
 ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+# Variable names that hold secrets. "pat" counts only as a word (GH_PAT), so PATH stays allowed.
+SECRET_NAME = re.compile(r"key|token|secret|passw|credential|(^|[_-])pat($|[_-])", re.I)
 
 
 def tokens(text):
@@ -95,6 +98,8 @@ def check(seg):
     flags = "".join(a[1:] for a in args if a.startswith("-") and not a.startswith("--"))
     if verb == "printenv" and not pos:
         return ["printenv"]
+    if verb == "printenv" and any(SECRET_NAME.search(name) for name in pos):
+        return ["printenv of a secret variable"]
     if verb == "export" and (not pos or "p" in flags):
         return ["export"]
     if verb in ("declare", "typeset") and not pos and (not args or "p" in flags or "x" in flags):
