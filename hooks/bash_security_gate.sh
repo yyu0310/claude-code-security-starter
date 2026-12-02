@@ -2,11 +2,18 @@
 # bash_security_gate.sh
 # PreToolUse hook for Claude Code: covers what block_sensitive_read.sh can't see in the Bash tool.
 #   1. Reading a sensitive file through the shell (cat, head, grep, python...) is denied.
-#   2. rm -rf, git reset --hard and force push ask you first.
+#   2. Printing every environment variable or a stored login token is denied: env, printenv, export -p,
+#      declare -p, set, gh auth token, git credential fill, and printenv or declare -p on a secret-looking
+#      name such as OPENAI_API_KEY. Command names match in any case (ENV, PrintEnv), and wrappers such as
+#      sudo, env, timeout and watch are followed.
+#   3. rm -rf, git reset --hard and force push ask you first.
 #
 # This is pattern matching, not a sandbox. A script built to get around it still can.
 # Known gaps: recursive search from a parent folder, wildcards such as cat cred*.json, split
 # names such as cred''entials.json, and paths assembled from variables.
+# Known gaps in the environment rule: xargs, alias, echo env | sh, bash <<< env, ps eww, python3 -c
+# reading os.environ, echo $TOKEN, and a custom GH_CONFIG_DIR. A Dockerfile line such as ENV X=1
+# inside a heredoc reads as the env command and is denied. That is the safe direction.
 #
 # Install: cp this file to ~/.claude/hooks/ && chmod +x ~/.claude/hooks/bash_security_gate.sh
 # Wire up: see settings.example.json

@@ -89,8 +89,8 @@ cp CLAUDE.md.template /path/to/your/project/CLAUDE.md
 
 ### bash_security_gate.sh
 
-- 命令提到 `.env`、`.clasprc`、`credentials.json`、`service-account.json`、SSH 私钥、`~/.config/gh/hosts.yml` 或 `FORBIDDEN_DIRS` 路径时，除非里面的程序都在少数安全名单上（例如 `ls`、`stat`、`ssh-add`、`git add`），否则拦截。文件名不分大小写
-- 会打印全部环境变量或登录 token 的命令：`env`、`printenv`、`export` 与 `export -p`、`declare -p` 与 `declare -x`、`typeset -p`、不带参数的 `set`、`gh auth token`。只指定一个变量就放行：`printenv HOME`、`env FOO=1 cmd`、`export FOO=1`。例外是 `printenv` 带的变量名含 `key`、`token`、`secret`、`passw`、`credential` 或单独的 `PAT` 字样，例如 `printenv OPENAI_API_KEY`，会被拦
+- 命令提到 `.env`、`.clasprc`、`credentials.json`、`service-account.json`、SSH 私钥（后面接任何后缀都算，例如 `.bak`，只有 `.pub` 放行）、`~/.config/gh/hosts.yml` 或 `FORBIDDEN_DIRS` 路径时，除非里面的程序都在少数安全名单上（例如 `ls`、`stat`、`ssh-add`、`git add`），否则拦截。文件名不分大小写
+- 会打印全部环境变量或登录 token 的命令：`env`、`printenv`、`export` 与 `export -p`、`declare -p` 与 `declare -x`、`typeset -p`、不带参数的 `set`、`gh auth token`、`gh auth git-credential`、`git credential fill`。命令名称不分大小写，所以 `ENV`、`PrintEnv` 也算，`sudo`、`env`、`timeout`、`watch` 这类包装命令会一路看进去。只指定一个变量就放行：`printenv HOME`、`env FOO=1 cmd`、`export FOO=1`。例外是 `printenv` 或 `declare -p` 带的变量名含 `key`、`token`、`secret`、`pass`、`credential`、`auth`、`database_url`，或单独的 `PAT`、`PWD` 字样（例如 `DB_PWD`）。`printenv OPENAI_API_KEY` 会被拦，`PATH`、`PWD` 照常放行
 - `rm -rf`（写成 `\rm` 也算）、`git reset --hard`、force push 前先问你。同一条命令只要有别的检查判定要拦，就以拦截为准
 
 ### block_sensitive_write.sh
@@ -120,6 +120,8 @@ Anthropic 和 OpenAI 密钥、GitHub token（经典与 fine-grained）、GitLab 
 - 从上层文件夹递归搜索，仍可能搜到凭据文件
 - 用变量拼出来的路径、`cat cred*.json` 这类通配符、`cred''entials.json` 这类拆字，以及 `echo x > .env` 这类 shell 重定向，都抓不到
 - 藏在 `bash -c '...'` 里的 push 不会被扫描
+- 环境变量打印规则只看命令文本，抓不到 `xargs env`、alias、`echo env | sh`、`bash <<< env`、`ps eww`、用 `python3 -c` 读 `os.environ`、`echo $TOKEN`，以及自定义的 `GH_CONFIG_DIR`
+- 这条规则连 heredoc 里的文字也会读，所以用 heredoc 写 Dockerfile 时，`ENV X=1` 这一行会被当成 `env` 命令而拦下。这是偏安全的取舍，这类文件请改用 Write 工具创建
 - 拦不住 prompt injection。你打开的文件仍可能试图指挥 Claude，hook 只能拦下它要求的部分动作，例如读取密钥
 - 没有 `python3` 时，hook 会全部放行。装完请跑测试确认
 

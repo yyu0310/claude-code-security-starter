@@ -91,8 +91,8 @@ Restart Claude Code after installing. To check the hooks, run `python3 tests/run
 
 ### bash_security_gate.sh
 
-- Any command that mentions `.env`, `.clasprc`, `credentials.json`, `service-account.json`, an SSH private key, `~/.config/gh/hosts.yml` or a `FORBIDDEN_DIRS` path, unless every program in it is on a short safe list such as `ls`, `stat`, `ssh-add` and `git add`. Upper and lower case count as the same name
-- Commands that print every environment variable or a login token: `env`, `printenv`, `export` and `export -p`, `declare -p` and `declare -x`, `typeset -p`, `set` with no arguments, and `gh auth token`. Naming one variable is fine: `printenv HOME`, `env FOO=1 cmd`, `export FOO=1`. The exception is `printenv` on a name containing `key`, `token`, `secret`, `passw`, `credential` or a `PAT` word, such as `printenv OPENAI_API_KEY`, which is denied
+- Any command that mentions `.env`, `.clasprc`, `credentials.json`, `service-account.json`, an SSH private key (any suffix, such as `.bak`; only `.pub` is allowed), `~/.config/gh/hosts.yml` or a `FORBIDDEN_DIRS` path, unless every program in it is on a short safe list such as `ls`, `stat`, `ssh-add` and `git add`. Upper and lower case count as the same name
+- Commands that print every environment variable or a login token: `env`, `printenv`, `export` and `export -p`, `declare -p` and `declare -x`, `typeset -p`, `set` with no arguments, `gh auth token`, `gh auth git-credential` and `git credential fill`. Command names match in any case, so `ENV` and `PrintEnv` count, and wrappers such as `sudo`, `env`, `timeout` and `watch` are followed. Naming one variable is fine: `printenv HOME`, `env FOO=1 cmd`, `export FOO=1`. The exception is `printenv` or `declare -p` on a name containing `key`, `token`, `secret`, `pass`, `credential`, `auth`, `database_url`, or a `PAT` or `PWD` word such as `DB_PWD`. `printenv OPENAI_API_KEY` is denied, while `PATH` and `PWD` are fine
 - Asks you before `rm -rf` (also when typed as `\rm`), `git reset --hard` and force push. If another check denies the same command, the deny wins
 
 ### block_sensitive_write.sh
@@ -122,6 +122,8 @@ These hooks match patterns, and they aren't a sandbox. Keep your secrets outside
 - A recursive search from a parent folder can still reach a credential file
 - Paths built from variables, wildcards such as `cat cred*.json`, split names such as `cred''entials.json`, and shell redirects such as `echo x > .env` aren't caught
 - A push hidden inside `bash -c '...'` isn't scanned
+- The environment-dump rule reads the command text. It misses `xargs env`, aliases, `echo env | sh`, `bash <<< env`, `ps eww`, `python3 -c` code that reads `os.environ`, `echo $TOKEN`, and a custom `GH_CONFIG_DIR`
+- That rule also reads heredoc text, so a Dockerfile line such as `ENV X=1` written through a heredoc looks like the `env` command and is denied. This errs on the safe side. Create such files with the Write tool
 - Prompt injection isn't stopped. A file you open can still try to give Claude instructions. The hooks can block some of what it asks for, such as reading a key
 - Without `python3`, the hooks let everything through. Run the tests after installing to check
 
