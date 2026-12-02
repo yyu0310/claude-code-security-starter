@@ -97,6 +97,7 @@ cp CLAUDE.md.template /path/to/your/project/CLAUDE.md
 
 - `.env`、`.env.*`、`.clasprc*`、`credentials.json`、`service-account.json` 和 `FORBIDDEN_DIRS` 路径
 - `.env.example`、`.env.sample`、`.env.template` 可以写
+- `FORBIDDEN_DIRS` 的匹配不分大小写，也会跟着软链接走。指向凭据文件的软链接同样会被拦，指向普通文件的软链接照常放行
 
 Claude 写过的文件会被 Claude Code 追踪。如果你之后把真实密钥贴进那个文件并保存，内容可能被回报进对话。凭据文件请自己创建。
 

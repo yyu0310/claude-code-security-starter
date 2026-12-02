@@ -97,6 +97,7 @@ cp CLAUDE.md.template /path/to/your/project/CLAUDE.md
 
 - `.env`、`.env.*`、`.clasprc*`、`credentials.json`、`service-account.json` 和 `FORBIDDEN_DIRS` 路徑
 - `.env.example`、`.env.sample`、`.env.template` 可以寫
+- `FORBIDDEN_DIRS` 的比對不分大小寫，也會跟著 symlink 走。指向憑證檔的 symlink 同樣會被擋，指向一般檔案的 symlink 照常放行
 
 Claude 寫過的檔案會被 Claude Code 追蹤。如果你之後把真實金鑰貼進那個檔案並存檔，內容可能被回報進對話。憑證檔請自己建立。
 

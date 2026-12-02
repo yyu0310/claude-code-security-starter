@@ -99,6 +99,7 @@ Restart Claude Code after installing. To check the hooks, run `python3 tests/run
 
 - `.env`, `.env.*`, `.clasprc*`, `credentials.json`, `service-account.json` and `FORBIDDEN_DIRS` paths
 - `.env.example`, `.env.sample` and `.env.template` are allowed
+- `FORBIDDEN_DIRS` names match in any case and follow symlinks. A symlink that leads to a credential file is blocked too, while a symlink to an ordinary file is fine
 
 Once Claude has written a file, Claude Code tracks it. If you later paste a real key into that file and save, the change can be reported back into the conversation. Create credential files yourself.
 
