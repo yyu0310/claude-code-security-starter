@@ -150,6 +150,12 @@ for command in ["printenv OPENAI_API_KEY", "printenv GITHUB_TOKEN", "printenv aw
     check(f"gate denies printenv of a secret variable: {command}", gate(command) == "deny")
 for command in ["printenv HOME", "printenv PATH", "printenv PYTHONPATH", "printenv SHELL USER", "printenv LANG", "printenv PATCH_LEVEL"]:
     check(f"gate allows printenv of a plain variable: {command}", gate(command) == "allow")
+# macOS ignores case in command names, so ENV and PrintEnv really run env and printenv.
+for command in ["ENV", "PrintEnv", "PRINTENV", "Env FOO=1", "/usr/bin/ENV", "sudo ENV", "FOO=1 PrintEnv", "env PRINTENV", "PrintEnv OPENAI_API_KEY"]:
+    check(f"gate denies a mixed-case environment dump: {command}", gate(command) == "deny")
+for command in ["ENV FOO=1 python3 main.py", "PrintEnv HOME", "Env -u FOO make"]:
+    check(f"gate allows a mixed-case single variable: {command}", gate(command) == "allow")
+check("gate denies a Dockerfile ENV line in a heredoc (accepted trade-off)", gate("cat > Dockerfile <<'EOF'\nENV X=1\nEOF") == "deny")
 
 with tempfile.TemporaryDirectory() as tmp:
     for name in ("bash_security_gate.sh", "block_sensitive_read.sh", "block_sensitive_write.sh"):

@@ -80,7 +80,7 @@ def check(seg):
             seg.pop(0)
         if not seg:
             return []
-        verb, args = os.path.basename(seg[0]), seg[1:]
+        verb, args = os.path.basename(seg[0]).lower(), seg[1:]  # macOS runs ENV and PrintEnv as env and printenv
         if verb in WRAPPERS:
             seg = args
             while seg and seg[0].startswith("-"):
