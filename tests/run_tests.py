@@ -207,6 +207,36 @@ with tempfile.TemporaryDirectory() as tmp:
     check("write allows a file outside the forbidden folders", not write_dir_blocked(file_path=os.path.join(other, "new.txt")))
     check("write allows a relative path outside the forbidden folders", not write_dir_blocked(cwd=other, file_path="new.txt"))
 
+# A symlink that leads to a credential file is blocked too. Other symlinks are fine.
+with tempfile.TemporaryDirectory() as tmp:
+    os.makedirs(os.path.join(tmp, "docs"))
+    os.makedirs(os.path.join(tmp, "other"))
+    for name in (".env", "credentials.json", "plain.txt", "docs/.env.example"):
+        open(os.path.join(tmp, name), "w").write("x\n")
+    for link, target in [("notes.txt", ".env"),                      # innocent name, credential target
+                         ("settings_copy.json", "credentials.json"),
+                         ("dangling.txt", "future/.ENV"),            # the target doesn't exist yet
+                         ("other/.env.example", ".env"),             # an example name that leads to the real file
+                         ("link_to_plain.txt", "plain.txt"),
+                         ("link_to_example.txt", "docs/.env.example")]:
+        os.symlink(os.path.join(tmp, target), os.path.join(tmp, link))
+
+    def link_write_blocked(name, cwd=None):
+        path = name if cwd else os.path.join(tmp, name)
+        payload = {"tool_name": "Write", "tool_input": {"file_path": path}}
+        if cwd:
+            payload["cwd"] = cwd
+        return run("block_sensitive_write.sh", payload)[0] == 2
+
+    check("write blocks a symlink that leads to .env", link_write_blocked("notes.txt"))
+    check("write blocks a symlink that leads to credentials.json", link_write_blocked("settings_copy.json"))
+    check("write blocks a symlink to a credential file that doesn't exist yet", link_write_blocked("dangling.txt"))
+    check("write blocks an example-named symlink that leads to .env", link_write_blocked("other/.env.example"))
+    check("write blocks a relative symlink that leads to .env", link_write_blocked("notes.txt", cwd=tmp))
+    check("write allows a symlink to a normal file", not link_write_blocked("link_to_plain.txt"))
+    check("write allows a symlink to an example file", not link_write_blocked("link_to_example.txt"))
+    check("write allows a real example file", not link_write_blocked("docs/.env.example"))
+
 # block_sensitive_prompt.sh
 for label, value in [("GitHub", FAKE_GITHUB), ("Google", FAKE_GOOGLE), ("AWS", FAKE_AWS), ("Anthropic", FAKE_ANTHROPIC)]:
     check(f"prompt blocks a {label} key", prompt_blocked(f"here is my log {value}"))

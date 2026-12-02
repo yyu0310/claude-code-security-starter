@@ -30,10 +30,22 @@ REAL_PATH=$(printf '%s\n' "$PATHS" | sed -n 2p)
 
 BASENAME=$(basename "$FILE_PATH")
 LOWER=$(printf '%s' "$BASENAME" | tr '[:upper:]' '[:lower:]')
+# The name of the file the path really points to. A symlink called notes.txt can lead to .env.
+REAL_BASENAME=$(basename "${REAL_PATH:-$FILE_PATH}")
+REAL_NAME=$(printf '%s' "$REAL_BASENAME" | tr '[:upper:]' '[:lower:]')
 
-case "$LOWER" in
-  .env.example|.env.sample|.env.template) exit 0 ;;
-esac
+is_example() {
+  case "$1" in .env.example|.env.sample|.env.template) return 0 ;; esac
+  return 1
+}
+# A credential file name. Example files hold no real values, so they never count.
+is_credential() {
+  is_example "$1" && return 1
+  [[ "$1" == ".env" ]] || [[ "$1" == .env.* ]] || [[ "$1" == .clasprc* ]] \
+    || [[ "$1" == "credentials.json" ]] || [[ "$1" == "service-account.json" ]]
+}
+
+is_example "$LOWER" && is_example "$REAL_NAME" && exit 0
 
 FORBIDDEN_DIRS=()
 READ_HOOK="$(dirname "$0")/block_sensitive_read.sh"
@@ -49,9 +61,11 @@ for dir in "${FORBIDDEN_DIRS[@]}"; do
   DIR_LOWER=$(printf '%s' "$dir" | tr '[:upper:]' '[:lower:]')
   [[ "$FILE_LOWER" == *"$DIR_LOWER"* || "$REAL_LOWER" == *"$DIR_LOWER"* ]] && BLOCKED=1
 done
-if [[ "$LOWER" == ".env" ]] || [[ "$LOWER" == .env.* ]] || [[ "$LOWER" == .clasprc* ]] \
-  || [[ "$LOWER" == "credentials.json" ]] || [[ "$LOWER" == "service-account.json" ]]; then
+if is_credential "$LOWER"; then
   BLOCKED=1
+elif is_credential "$REAL_NAME"; then
+  BLOCKED=1
+  BASENAME="$BASENAME (a link to $REAL_BASENAME)"
 fi
 
 if [[ -n "$BLOCKED" ]]; then
