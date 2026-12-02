@@ -144,7 +144,10 @@ if [ -n "$ENV_HIT" ]; then
 fi
 
 # ── Sensitive files ───────────────────────────────────────────────────────────
+# SSH private keys have no keyword in the name. A dot after the name (id_rsa.pub) means a public key.
+# ssh -i <key> is denied too, because ssh can't be told apart from a reader. ssh-add and ssh-keygen pass.
 PATTERN='\.env([^a-zA-Z0-9_-]|$)|\.clasprc|credentials\.json|service-account\.json'
+PATTERN="$PATTERN|id_(rsa|ed25519|ecdsa|dsa)[a-zA-Z0-9_-]*([^.a-zA-Z0-9_-]|\$)|\.config/gh/hosts\.yml"
 
 # Reuse the folder list from block_sensitive_read.sh, so there's one place to edit.
 FORBIDDEN_DIRS=()
@@ -166,7 +169,7 @@ if printf '%s' "$COMMAND" | sed -E 's/\.env\.(example|sample|template)//g' | gre
     [ -z "$segment" ] && continue
     verb=$(printf '%s' "$segment" | sed -E 's/^([[:alnum:]_.\/-]+).*/\1/')
     case "${verb##*/}" in
-      ls|stat|du|test|\[|mv|rm|chmod|chown|touch|mkdir|rmdir|ln|echo|printf|basename|dirname|wc) ;;
+      ls|stat|du|test|\[|mv|rm|chmod|chown|touch|mkdir|rmdir|ln|echo|printf|basename|dirname|wc|ssh-add|ssh-keygen) ;;
       git)
         case "$(printf '%s' "$segment" | awk '{print $2}')" in
           add|commit|status|rm|mv|check-ignore|ls-files) ;;

@@ -47,6 +47,7 @@ while IFS= read -r CANDIDATE; do
   BASENAME=$(basename "$CANDIDATE")
   # macOS treats CREDENTIALS.JSON and credentials.json as the same file.
   LOWER=$(printf '%s' "$BASENAME" | tr '[:upper:]' '[:lower:]')
+  PATH_LOWER=$(printf '%s' "$CANDIDATE" | tr '[:upper:]' '[:lower:]')
 
   for dir in "${FORBIDDEN_DIRS[@]}"; do
     if [[ "$CANDIDATE" == *"$dir"* ]]; then
@@ -70,6 +71,11 @@ while IFS= read -r CANDIDATE; do
     REASON=".clasprc* contains OAuth tokens"
   elif [[ "$LOWER" == "credentials.json" ]] || [[ "$LOWER" == "service-account.json" ]]; then
     REASON="$BASENAME is a known credential file"
+  elif [[ "$LOWER" =~ ^id_(rsa|ed25519|ecdsa|dsa) ]] && [[ "$LOWER" != *.pub ]]; then
+    # No keyword in these names, so the rule below misses them. Public keys (.pub) are fine to read.
+    REASON="$BASENAME looks like an SSH private key"
+  elif [[ "$LOWER" == "hosts.yml" ]] && [[ "$PATH_LOWER" == */gh/hosts.yml ]]; then
+    REASON="The GitHub CLI's hosts.yml holds login tokens"
   elif [[ "$LOWER" =~ (secret|credential|token|key) ]]; then
     REASON="Filename contains a sensitive keyword ($BASENAME)"
   fi

@@ -64,6 +64,15 @@ check("read blocks uppercase names", read_blocked("Read", file_path="/p/CREDENTI
 check("read allows example files", not read_blocked("Read", file_path="/p/.env.example"))
 code, out, err = run("block_sensitive_read.sh", {"tool_name": "Read", "tool_input": {"file_path": "/p/.env"}})
 check("read explains itself on stderr", "block-read" in err and out == "")
+for name in ("id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", "id_ed25519_work", "ID_RSA"):
+    check(f"read blocks the SSH private key {name}", read_blocked("Read", file_path=f"/home/a/.ssh/{name}"))
+check("grep blocks an SSH private key path", read_blocked("Grep", path="/home/a/.ssh/id_rsa", pattern="x"))
+for name in ("id_rsa.pub", "id_ed25519.pub", "known_hosts", "config"):
+    check(f"read allows {name}", not read_blocked("Read", file_path=f"/home/a/.ssh/{name}"))
+check("read blocks the gh CLI hosts.yml", read_blocked("Read", file_path="/home/a/.config/gh/hosts.yml"))
+check("read blocks the gh CLI hosts.yml via ~", read_blocked("Read", file_path="~/.config/gh/hosts.yml"))
+check("read allows the gh CLI config.yml", not read_blocked("Read", file_path="/home/a/.config/gh/config.yml"))
+check("read allows an unrelated hosts.yml", not read_blocked("Read", file_path="/p/ansible/hosts.yml"))
 
 # block_sensitive_write.sh
 check("write blocks .env", write_blocked("/p/.env"))
@@ -83,6 +92,16 @@ check("gate denies find -exec", gate("find . -name credentials.json -exec cat {}
 check("gate denies file -f", gate("file -f credentials.json") == "deny")
 check("gate denies uppercase names", gate("cat CREDENTIALS.JSON") == "deny")
 check("gate denies git show of a key file", gate("git show HEAD:credentials.json") == "deny")
+check("gate denies cat of an SSH private key", gate("cat ~/.ssh/id_rsa") == "deny")
+check("gate denies head of an ed25519 key", gate("head -1 ~/.ssh/id_ed25519") == "deny")
+check("gate denies a key name with a suffix", gate("cat ~/.ssh/id_ed25519_work") == "deny")
+check("gate denies an uppercase key name", gate("cat ~/.ssh/ID_RSA") == "deny")
+check("gate denies a key read after cd", gate("cd ~/.ssh && cat id_ecdsa") == "deny")
+check("gate denies cat of the gh CLI hosts.yml", gate("cat ~/.config/gh/hosts.yml") == "deny")
+check("gate allows cat of a public key", gate("cat ~/.ssh/id_rsa.pub") == "allow")
+check("gate allows ls of a private key", gate("ls -la ~/.ssh/id_ed25519") == "allow")
+check("gate allows ssh-add of a private key", gate("ssh-add ~/.ssh/id_ed25519") == "allow")
+check("gate allows the ssh config file", gate("cat ~/.ssh/config") == "allow")
 check("gate allows git add of an example file", gate("git add .env.example") == "allow")
 check("gate allows ls", gate("ls -la ~/.kit/credentials.json") == "allow")
 check("gate allows stat", gate("stat .env") == "allow")
