@@ -99,6 +99,14 @@ check("gate asks on long rm flags", gate("rm --recursive --force build") == "ask
 check("gate asks on /bin/rm -rf", gate("/bin/rm -rf build") == "ask")
 check("gate leaves rm of one file alone", gate("rm note.txt") == "allow")
 check("gate asks on git -C reset --hard", gate("git -C . reset --hard") == "ask")
+# A deny later in the command must beat an earlier ask.
+check("gate denies a read chained after rm -rf", gate("rm -rf x && cat .env") == "deny")
+check("gate denies a read chained before rm -rf", gate("cat .env && rm -rf x") == "deny")
+check("gate denies a read chained after force push", gate("git push --force && cat credentials.json") == "deny")
+check("gate still asks on rm -rf next to safe commands", gate("ls && rm -rf x") == "ask")
+code, out, _ = run("bash_security_gate.sh", {"tool_input": {"command": "rm -rf x && git reset --hard"}})
+reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+check("gate joins several ask reasons into valid JSON", code == 0 and "rm -rf" in reason and "reset --hard" in reason)
 
 with tempfile.TemporaryDirectory() as tmp:
     for name in ("bash_security_gate.sh", "block_sensitive_read.sh", "block_sensitive_write.sh"):

@@ -21,9 +21,17 @@ except ValueError:
 " 2>/dev/null)
 [ -z "$COMMAND" ] && exit 0
 
+# ask only records a reason. Every check still runs, and a deny anywhere beats an ask.
+# Without that, "cat .env && rm -rf x" would stop at the rm prompt, and approving it would read .env.
+ASK_REASON=""
 ask() {
-  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"%s"}}\n' "$1"
-  exit 0
+  ASK_REASON="${ASK_REASON:+$ASK_REASON }$1"
+}
+
+deny() {
+  echo "🚫 [bash-gate] This command touches a sensitive file with a program that can read it." >&2
+  echo "🚫 [bash-gate] Contents will NOT be sent to Anthropic servers. To check a file exists, use ls or stat." >&2
+  exit 2
 }
 
 # ── Destructive commands ──────────────────────────────────────────────────────
@@ -53,31 +61,28 @@ for dir in "${FORBIDDEN_DIRS[@]}"; do
 done
 
 # Example files hold no real values. macOS treats CREDENTIALS.JSON and credentials.json as one file.
-printf '%s' "$COMMAND" | sed -E 's/\.env\.(example|sample|template)//g' | grep -qiE "$PATTERN" || exit 0
+if printf '%s' "$COMMAND" | sed -E 's/\.env\.(example|sample|template)//g' | grep -qiE "$PATTERN"; then
+  # Split on shell separators and check every verb. These verbs can't print a file's contents.
+  # cp, find and file stay off the list: cp x /dev/stdout, find -exec and file -f all can.
+  while IFS= read -r segment; do
+    segment="${segment#"${segment%%[![:space:]]*}"}"
+    segment=$(printf '%s' "$segment" | sed -E 's/^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]*)+//')
+    [ -z "$segment" ] && continue
+    verb=$(printf '%s' "$segment" | sed -E 's/^([[:alnum:]_.\/-]+).*/\1/')
+    case "${verb##*/}" in
+      ls|stat|du|test|\[|mv|rm|chmod|chown|touch|mkdir|rmdir|ln|echo|printf|basename|dirname|wc) ;;
+      git)
+        case "$(printf '%s' "$segment" | awk '{print $2}')" in
+          add|commit|status|rm|mv|check-ignore|ls-files) ;;
+          *) deny ;;
+        esac
+        ;;
+      *) deny ;;
+    esac
+  done <<< "$(printf '%s' "$COMMAND" | tr ';|&()`' '\n')"
+fi
 
-deny() {
-  echo "🚫 [bash-gate] This command touches a sensitive file with a program that can read it." >&2
-  echo "🚫 [bash-gate] Contents will NOT be sent to Anthropic servers. To check a file exists, use ls or stat." >&2
-  exit 2
-}
-
-# Split on shell separators and check every verb. These verbs can't print a file's contents.
-# cp, find and file stay off the list: cp x /dev/stdout, find -exec and file -f all can.
-while IFS= read -r segment; do
-  segment="${segment#"${segment%%[![:space:]]*}"}"
-  segment=$(printf '%s' "$segment" | sed -E 's/^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]*)+//')
-  [ -z "$segment" ] && continue
-  verb=$(printf '%s' "$segment" | sed -E 's/^([[:alnum:]_.\/-]+).*/\1/')
-  case "${verb##*/}" in
-    ls|stat|du|test|\[|mv|rm|chmod|chown|touch|mkdir|rmdir|ln|echo|printf|basename|dirname|wc) ;;
-    git)
-      case "$(printf '%s' "$segment" | awk '{print $2}')" in
-        add|commit|status|rm|mv|check-ignore|ls-files) ;;
-        *) deny ;;
-      esac
-      ;;
-    *) deny ;;
-  esac
-done <<< "$(printf '%s' "$COMMAND" | tr ';|&()`' '\n')"
-
+if [ -n "$ASK_REASON" ]; then
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"%s"}}\n' "$ASK_REASON"
+fi
 exit 0
