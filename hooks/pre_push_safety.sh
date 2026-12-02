@@ -29,7 +29,8 @@ except ValueError:
 
 # Drop quoted text so echo "git push" doesn't trigger a scan. That also hides bash -c 'git push'.
 UNQUOTED=$(printf '%s' "$COMMAND" | sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g")
-printf '%s' "$UNQUOTED" | grep -qE '(^|[;&|(){[:space:]])git[[:space:]]+([^;&|]*[[:space:]])?push([[:space:]]|$)' || exit 0
+# A slash before git covers a full path such as /usr/bin/git push.
+printf '%s' "$UNQUOTED" | grep -qE '(^|[;&|(){/[:space:]])git[[:space:]]+([^;&|]*[[:space:]])?push([[:space:]]|$)' || exit 0
 
 # The hook runs where the session started, so follow `git -C dir` or `cd dir &&` to the real repo.
 TARGET_DIR=$(printf '%s' "$COMMAND" | sed -nE 's/.*git[[:space:]]+-C[[:space:]]+("([^"]*)"|'\''([^'\'']*)'\''|([^[:space:]]+)).*/\2\3\4/p' | head -1)
@@ -45,6 +46,9 @@ if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   exit 0
 fi
 
+# Scan the whole repo, even when the push runs from a subfolder.
+cd "$(git rev-parse --show-toplevel)" 2>/dev/null || true
+
 echo "[pre-push] Running security scan in ${PWD}"
 
 BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
@@ -53,7 +57,7 @@ BLOCKED=0
 
 if git rev-parse "$REMOTE_REF" >/dev/null 2>&1; then
   CHANGED_FILES=$(git diff --name-only "$REMOTE_REF"..HEAD 2>/dev/null)
-  DIFF_CONTENT=$(git diff "$REMOTE_REF"..HEAD -- . 2>/dev/null)
+  DIFF_CONTENT=$(git diff "$REMOTE_REF"..HEAD 2>/dev/null)
   AUTHORS=$(git log --format='%h %an <%ae> committer:%cn <%ce>' "$REMOTE_REF"..HEAD 2>/dev/null)
 else
   # A new branch: everything not on a remote yet is about to leave.
@@ -83,7 +87,8 @@ fi
 BASE_PATTERN='(\.env$|\.env\.|\.clasprc|credentials\.json|service-account\.json|secret)'
 FULL_PATTERN="${BASE_PATTERN}${EXTRA_SENSITIVE_PATTERN}"
 
-SENSITIVE_FILES=$(printf '%s\n' "$CHANGED_FILES" | grep -E "$FULL_PATTERN" | grep -vE '\.env\.(example|sample|template)$')
+# Case-insensitive, because macOS treats .ENV and CREDENTIALS.JSON as the same files as .env and credentials.json.
+SENSITIVE_FILES=$(printf '%s\n' "$CHANGED_FILES" | grep -iE "$FULL_PATTERN" | grep -viE '\.env\.(example|sample|template)$')
 if [[ -n "$SENSITIVE_FILES" ]]; then
   echo "🚫 [pre-push] Sensitive files detected:" >&2
   printf '%s\n' "$SENSITIVE_FILES" | sed 's/^/    /' >&2

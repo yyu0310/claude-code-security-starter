@@ -173,7 +173,8 @@ def git(repo, *args):
     subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
 
 
-def push_blocked(content, filename="note.txt", extra_config=None, template='cd "{}" && git push origin main'):
+def push_blocked(content, filename="note.txt", extra_config=None, template='cd "{}" && git push origin main', subdir=None):
+    """The change is committed at the repo root. With subdir, the command runs from that subfolder."""
     with tempfile.TemporaryDirectory() as tmp:
         origin, work = os.path.join(tmp, "origin.git"), os.path.join(tmp, "work")
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", origin], check=True)
@@ -182,6 +183,9 @@ def push_blocked(content, filename="note.txt", extra_config=None, template='cd "
         git(work, "config", "user.email", "tester@users.noreply.github.com")
         git(work, "remote", "add", "origin", origin)
         open(os.path.join(work, "base.txt"), "w").write("base\n")
+        if subdir:
+            os.makedirs(os.path.join(work, subdir))
+            open(os.path.join(work, subdir, "inner.txt"), "w").write("inner\n")
         git(work, "add", ".")
         git(work, "commit", "-qm", "base")
         git(work, "push", "-q", "origin", "main")
@@ -190,7 +194,7 @@ def push_blocked(content, filename="note.txt", extra_config=None, template='cd "
         open(os.path.join(work, filename), "w").write(content)
         git(work, "add", ".")
         git(work, "commit", "-qm", "change")
-        payload = {"tool_input": {"command": template.format(work)}}
+        payload = {"tool_input": {"command": template.format(os.path.join(work, subdir) if subdir else work)}}
         return run("pre_push_safety.sh", payload)[0] == 2
 
 
@@ -208,6 +212,14 @@ for label, template in [
 ]:
     check(f"push scans a command with {label}", push_blocked(f"value {FAKE_GITHUB}\n", template=template))
 check("push allows .env.example", not push_blocked("A=YOUR_KEY_HERE\n", ".env.example"))
+check("push scans the whole repo from a subfolder", push_blocked(f"value {FAKE_GITHUB}\n", subdir="sub"))
+check("push from a subfolder allows normal content", not push_blocked("hello\n", subdir="sub"))
+check("push from a subfolder still blocks a sensitive filename", push_blocked("A=1\n", ".env", subdir="sub"))
+check("push blocks an uppercase .ENV", push_blocked("A=1\n", ".ENV"))
+check("push blocks CREDENTIALS.JSON", push_blocked("{}\n", "CREDENTIALS.JSON"))
+check("push allows an uppercase .ENV.EXAMPLE", not push_blocked("A=YOUR_KEY_HERE\n", ".ENV.EXAMPLE"))
+check("push scans a full-path /usr/bin/git push", push_blocked(f"value {FAKE_GITHUB}\n", template='cd "{}" && /usr/bin/git push origin main'))
+check("push ignores a word that only contains git",run("pre_push_safety.sh", {"tool_input": {"command": "ls ./digit push"}})[1] == "")
 check("push ignores the words in other commands", run("pre_push_safety.sh", {"tool_input": {"command": 'echo "git push"'}})[1] == "")
 
 print(f"\n{'All tests passed' if not failures else str(failures) + ' test(s) failed'}")
