@@ -35,7 +35,7 @@ deny() {
 }
 
 # ── Destructive commands ──────────────────────────────────────────────────────
-if printf '%s' "$COMMAND" | grep -qE '(^|[;&|([:space:]])([^[:space:]]*/)?rm[[:space:]]' \
+if printf '%s' "$COMMAND" | grep -qE '(^|[;&|([:space:]\\])([^[:space:]]*/)?rm[[:space:]]' \
   && printf '%s' "$COMMAND" | grep -qE '[[:space:]](-[A-Za-z]*[rR][A-Za-z]*|--recursive)([[:space:]]|$)' \
   && printf '%s' "$COMMAND" | grep -qE '[[:space:]](-[A-Za-z]*f[A-Za-z]*|--force)([[:space:]]|$)'; then
   ask "This runs rm -rf. Check that the target is correct."
