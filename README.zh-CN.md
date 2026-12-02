@@ -18,7 +18,7 @@ Claude Code 每次读取文件，内容都会发送到 Anthropic 服务器。默
 | --- | --- |
 | `CLAUDE.md` 规则 | 告诉 Claude 哪些东西不能碰 |
 | `block_sensitive_read` | 用 Read、Grep、Glob 读凭据文件 |
-| `bash_security_gate` | `cat .env` 这类 shell 读取；`rm -rf`、`git reset --hard`、force push 前先问你 |
+| `bash_security_gate` | `cat .env` 这类 shell 读取、打印全部环境变量的命令；`rm -rf`、`git reset --hard`、force push 前先问你 |
 | `block_sensitive_write` | Claude 创建或修改凭据文件 |
 | `block_sensitive_prompt` | 发送含真实 API key 的消息 |
 | `pre_push_safety` | `git push` 夹带密钥、凭据文件，或你的真名、电脑名称 |
@@ -66,8 +66,8 @@ cp CLAUDE.md.template /path/to/your/project/CLAUDE.md
 | 文件 | 用途 |
 |------|------|
 | `CLAUDE.md.template` | 贴进你项目 `CLAUDE.md` 的安全规则 |
-| `hooks/block_sensitive_read.sh` | 拦截 Read、Grep、Glob 读取 `.env`、凭据、自定义禁读路径 |
-| `hooks/bash_security_gate.sh` | 拦截 shell 读取凭据文件，破坏性命令先问你 |
+| `hooks/block_sensitive_read.sh` | 拦截 Read、Grep、Glob 读取 `.env`、凭据、SSH 私钥、自定义禁读路径 |
+| `hooks/bash_security_gate.sh` | 拦截 shell 读取凭据文件与打印环境变量，破坏性命令先问你 |
 | `hooks/block_sensitive_write.sh` | 拦截 Write、Edit 改动凭据文件 |
 | `hooks/block_sensitive_prompt.sh` | 拦截含真实 API key 的消息 |
 | `hooks/pre_push_safety.sh` | `git push` 前扫描 25+ 种 API key、token 格式与你的身份信息 |
@@ -78,17 +78,20 @@ cp CLAUDE.md.template /path/to/your/project/CLAUDE.md
 
 ### block_sensitive_read.sh
 
-- 你加进 `FORBIDDEN_DIRS` 的任何目录，例如 `~/secrets/`
+- 你加进 `FORBIDDEN_DIRS` 的任何目录，例如 `~/secrets/`。不分大小写，也会跟着软链接走。浏览器的 profile 文件夹（Chrome、Edge 等）存着 cookie 和已保存的密码，建议一并列进去
 - 你加进 `FORBIDDEN_FILES` 的特定文件名
 - `.env` 和 `.env.*`
 - `.clasprc*`（Google clasp OAuth token）
 - `credentials.json`、`service-account.json`
+- SSH 私钥：`id_rsa`、`id_ed25519`、`id_ecdsa`、`id_dsa`，后面接任何后缀都算。`.pub` 公钥可以读
+- `~/.config/gh/hosts.yml`（GitHub CLI 的登录 token）
 - 任何文件名含有 `secret`、`credential`、`token`、`key` 的文件
 
 ### bash_security_gate.sh
 
-- 命令提到 `.env`、`.clasprc`、`credentials.json`、`service-account.json` 或 `FORBIDDEN_DIRS` 路径时，除非里面的程序都在少数安全名单上（例如 `ls`、`stat`、`git add`），否则拦截。文件名不分大小写
-- `rm -rf`、`git reset --hard`、force push 前先问你
+- 命令提到 `.env`、`.clasprc`、`credentials.json`、`service-account.json`、SSH 私钥、`~/.config/gh/hosts.yml` 或 `FORBIDDEN_DIRS` 路径时，除非里面的程序都在少数安全名单上（例如 `ls`、`stat`、`ssh-add`、`git add`），否则拦截。文件名不分大小写
+- 会打印全部环境变量或登录 token 的命令：`env`、`printenv`、`export` 与 `export -p`、`declare -p` 与 `declare -x`、`typeset -p`、不带参数的 `set`、`gh auth token`。只指定一个变量就放行：`printenv HOME`、`env FOO=1 cmd`、`export FOO=1`
+- `rm -rf`（写成 `\rm` 也算）、`git reset --hard`、force push 前先问你。同一条命令只要有别的检查判定要拦，就以拦截为准
 
 ### block_sensitive_write.sh
 
@@ -99,13 +102,15 @@ Claude 写过的文件会被 Claude Code 追踪。如果你之后把真实密钥
 
 ### block_sensitive_prompt.sh
 
-Anthropic 和 OpenAI 密钥、GitHub token、AWS 密钥、Slack token、Google API key、私钥。单纯讨论 `sk-` 这类前缀不会被拦，因为每条规则都要符合真实密钥的长度。
+Anthropic 和 OpenAI 密钥、GitHub token（经典与 fine-grained）、GitLab token、Stripe 正式密钥、Telegram Bot token、AWS 密钥、Slack token、Google API key、私钥。单纯讨论 `sk-` 这类前缀不会被拦，因为每条规则都要符合真实密钥的长度。
 
 ### pre_push_safety.sh
 
 扫描格式涵盖：AWS、Google API、Anthropic、OpenAI、GitHub、GitLab、Stripe、SendGrid、Twilio、Slack、HuggingFace、Perplexity、Replicate、npm、Telegram Bot、HashiCorp Vault、PEM 私钥、数据库连接字符串（MongoDB、PostgreSQL、MySQL），以及通用 `api_key = "..."` 格式。
 
 作者栏含你的电脑名称的 commit 也会被拦。把真名加进 `IDENTITY_PATTERN`，真名也会一起拦。
+
+从子文件夹推送时，仍会扫描整个 repo。敏感文件名不分大小写，所以 `.ENV` 也会被抓到，用 `/usr/bin/git push` 这种完整路径写法也会被扫描。
 
 ## 做不到的事
 
@@ -117,7 +122,7 @@ Anthropic 和 OpenAI 密钥、GitHub token、AWS 密钥、Slack token、Google A
 - 拦不住 prompt injection。你打开的文件仍可能试图指挥 Claude，hook 只能拦下它要求的部分动作，例如读取密钥
 - 没有 `python3` 时，hook 会全部放行。装完请跑测试确认
 
-因为是匹配文字，只是提到凭据文件名的无害命令也会被拦，例如 `grep -n credentials.json README.md`。
+因为是匹配文字，只是提到凭据文件名的无害命令也会被拦，例如 `grep -n credentials.json README.md`。`ssh -i ~/.ssh/id_ed25519 host` 也一样，因为 `ssh` 分不出是不是在读密钥，请在自己的终端里执行。
 
 ## Hook 运作原理
 

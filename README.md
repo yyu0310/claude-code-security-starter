@@ -20,7 +20,7 @@ This pack closes those gaps with rules and five hooks:
 | --- | --- |
 | `CLAUDE.md` rules | Tells Claude what not to touch |
 | `block_sensitive_read` | Read, Grep and Glob on credential files |
-| `bash_security_gate` | `cat .env` and other shell reads, plus a confirmation before `rm -rf`, `git reset --hard` and force push |
+| `bash_security_gate` | `cat .env` and other shell reads, commands that dump every environment variable, plus a confirmation before `rm -rf`, `git reset --hard` and force push |
 | `block_sensitive_write` | Claude creating or editing credential files |
 | `block_sensitive_prompt` | Sending a message that contains a real API key |
 | `pre_push_safety` | Secrets, credential files and your real name or computer name in a `git push` |
@@ -68,8 +68,8 @@ Restart Claude Code after installing. To check the hooks, run `python3 tests/run
 | File | Purpose |
 |------|---------|
 | `CLAUDE.md.template` | Security rules to paste into your project's `CLAUDE.md` |
-| `hooks/block_sensitive_read.sh` | Blocks Read, Grep and Glob on `.env`, credentials and your forbidden paths |
-| `hooks/bash_security_gate.sh` | Blocks shell reads of credential files and asks before destructive commands |
+| `hooks/block_sensitive_read.sh` | Blocks Read, Grep and Glob on `.env`, credentials, SSH private keys and your forbidden paths |
+| `hooks/bash_security_gate.sh` | Blocks shell reads of credential files and environment dumps, and asks before destructive commands |
 | `hooks/block_sensitive_write.sh` | Blocks Write and Edit on credential files |
 | `hooks/block_sensitive_prompt.sh` | Blocks prompts that contain a real API key |
 | `hooks/pre_push_safety.sh` | Scans `git push` for 25+ API key and token patterns, and for your identity |
@@ -80,17 +80,20 @@ Restart Claude Code after installing. To check the hooks, run `python3 tests/run
 
 ### block_sensitive_read.sh
 
-- Any path you add to `FORBIDDEN_DIRS`, such as your `~/secrets/` folder
+- Any path you add to `FORBIDDEN_DIRS`, such as your `~/secrets/` folder. Case is ignored and symlinks are followed. Browser profile folders (Chrome, Edge and others) hold cookies and saved passwords, so consider listing them too
 - Any filename you add to `FORBIDDEN_FILES`
 - `.env` and `.env.*`
 - `.clasprc*` (Google clasp OAuth tokens)
 - `credentials.json`, `service-account.json`
+- SSH private keys: `id_rsa`, `id_ed25519`, `id_ecdsa` and `id_dsa`, with any suffix. `.pub` public keys are fine
+- `~/.config/gh/hosts.yml` (GitHub CLI login tokens)
 - Any filename containing `secret`, `credential`, `token` or `key`
 
 ### bash_security_gate.sh
 
-- Any command that mentions `.env`, `.clasprc`, `credentials.json`, `service-account.json` or a `FORBIDDEN_DIRS` path, unless every program in it is on a short safe list such as `ls`, `stat` and `git add`. Upper and lower case count as the same name
-- Asks you before `rm -rf`, `git reset --hard` and force push
+- Any command that mentions `.env`, `.clasprc`, `credentials.json`, `service-account.json`, an SSH private key, `~/.config/gh/hosts.yml` or a `FORBIDDEN_DIRS` path, unless every program in it is on a short safe list such as `ls`, `stat`, `ssh-add` and `git add`. Upper and lower case count as the same name
+- Commands that print every environment variable or a login token: `env`, `printenv`, `export` and `export -p`, `declare -p` and `declare -x`, `typeset -p`, `set` with no arguments, and `gh auth token`. Naming one variable is fine: `printenv HOME`, `env FOO=1 cmd`, `export FOO=1`
+- Asks you before `rm -rf` (also when typed as `\rm`), `git reset --hard` and force push. If another check denies the same command, the deny wins
 
 ### block_sensitive_write.sh
 
@@ -101,13 +104,15 @@ Once Claude has written a file, Claude Code tracks it. If you later paste a real
 
 ### block_sensitive_prompt.sh
 
-Anthropic and OpenAI keys, GitHub tokens, AWS keys, Slack tokens, Google API keys and private keys. Talking about a prefix such as `sk-` is fine, because each pattern also needs a real key's length.
+Anthropic and OpenAI keys, GitHub tokens (classic and fine-grained), GitLab tokens, Stripe live keys, Telegram bot tokens, AWS keys, Slack tokens, Google API keys and private keys. Talking about a prefix such as `sk-` is fine, because each pattern also needs a real key's length.
 
 ### pre_push_safety.sh
 
 Regex patterns for: AWS, Google API, Anthropic, OpenAI, GitHub, GitLab, Stripe, SendGrid, Twilio, Slack, HuggingFace, Perplexity, Replicate, npm, Telegram Bot, HashiCorp Vault, PEM private keys, database connection strings (MongoDB, PostgreSQL, MySQL), and generic `api_key = "..."` patterns.
 
 It also blocks commits whose author contains your computer name. Add your real name to `IDENTITY_PATTERN` to block that too.
+
+A push from a subfolder still scans the whole repo. Sensitive filenames match in any case, so `.ENV` is caught, and a push typed with a full path such as `/usr/bin/git push` is scanned too.
 
 ## What This Can't Do
 
@@ -119,7 +124,7 @@ These hooks match patterns, and they aren't a sandbox. Keep your secrets outside
 - Prompt injection isn't stopped. A file you open can still try to give Claude instructions. The hooks can block some of what it asks for, such as reading a key
 - Without `python3`, the hooks let everything through. Run the tests after installing to check
 
-Because the match is on text, a harmless command that only mentions a credential filename, such as `grep -n credentials.json README.md`, gets blocked too.
+Because the match is on text, a harmless command that only mentions a credential filename, such as `grep -n credentials.json README.md`, gets blocked too. So does `ssh -i ~/.ssh/id_ed25519 host`, because `ssh` can't be told apart from a program that reads the key. Run it in your own terminal.
 
 ## How Hooks Work
 
