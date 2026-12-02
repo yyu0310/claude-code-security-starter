@@ -14,6 +14,10 @@ import json, re, sys
 PATTERNS = {
     "Anthropic or OpenAI key": r"sk-(ant-|proj-)?[A-Za-z0-9_-]{20,}",
     "GitHub token": r"gh[posru]_[A-Za-z0-9]{36,}",
+    "GitHub fine-grained token": r"github_pat_[A-Za-z0-9_]{82}",
+    "GitLab token": r"glpat-[A-Za-z0-9_-]{20}",
+    "Stripe live key": r"(sk|rk)_live_[A-Za-z0-9]{10,99}",
+    "Telegram bot token": r"[0-9]{5,16}:A[A-Za-z0-9_-]{34}",
     "AWS key": r"AKIA[0-9A-Z]{16}",
     "Slack token": r"xox[baprs]-[A-Za-z0-9-]{10,}",
     "Google API key": r"AIza[0-9A-Za-z_-]{35}",

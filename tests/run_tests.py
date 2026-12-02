@@ -18,6 +18,11 @@ FAKE_GOOGLE = "AIza" + "b2C3d4E5" * 4 + "abc"
 FAKE_AWS = "AKIA" + "ABCDEFGHIJKLMNOP"
 FAKE_ANTHROPIC = "sk-ant-" + "abcdefgh12345678" * 2
 FAKE_PEM_HEADER = "-" * 5 + "BEGIN RSA " + "PRIVATE" + " KEY" + "-" * 5
+FAKE_GITHUB_PAT = "github" + "_pat_" + "aB3dE6gH9j" * 8 + "xy"
+FAKE_GITLAB = "glpat" + "-" + "abcdefghij" * 2
+FAKE_STRIPE = "sk_" + "live_" + "abcd1234" * 3
+FAKE_STRIPE_RESTRICTED = "rk_" + "live_" + "abcd1234" * 3
+FAKE_TELEGRAM = "123456789" + ":A" + "bCd3" * 8 + "ab"
 
 
 def run(hook, payload, cwd=None, hooks_dir=HOOKS):
@@ -153,6 +158,11 @@ with tempfile.TemporaryDirectory() as tmp:
 # block_sensitive_prompt.sh
 for label, value in [("GitHub", FAKE_GITHUB), ("Google", FAKE_GOOGLE), ("AWS", FAKE_AWS), ("Anthropic", FAKE_ANTHROPIC)]:
     check(f"prompt blocks a {label} key", prompt_blocked(f"here is my log {value}"))
+for label, value in [("GitHub fine-grained", FAKE_GITHUB_PAT), ("GitLab", FAKE_GITLAB), ("Stripe", FAKE_STRIPE),
+                     ("Stripe restricted", FAKE_STRIPE_RESTRICTED), ("Telegram bot", FAKE_TELEGRAM)]:
+    check(f"prompt blocks a {label} token", prompt_blocked(f"curl -H 'x: {value}' https://example.com"))
+check("prompt allows talking about the new prefixes", not prompt_blocked("GitLab tokens start with glpat-, Stripe with sk_live_, GitHub with github_pat_."))
+check("prompt allows a short colon number", not prompt_blocked("Meeting 12345:AB is at 3pm, ratio 16:9"))
 check("prompt blocks a private key", prompt_blocked(FAKE_PEM_HEADER))
 check("prompt allows talking about prefixes", not prompt_blocked("Why do OpenAI keys start with sk- and AWS with AKIA?"))
 check("prompt allows normal text", not prompt_blocked("Fix the bug in src/main.py"))
