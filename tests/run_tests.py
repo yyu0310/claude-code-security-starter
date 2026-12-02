@@ -262,9 +262,10 @@ def git(repo, *args):
 
 
 def push_blocked(content, filename="note.txt", extra_config=None, template='cd "{}" && git push origin main', subdir=None,
-                 new_branch=False):
+                 new_branch=False, then_remove=False):
     """The change is committed at the repo root. With subdir, the command runs from that subfolder.
-    With new_branch, the change goes on a branch the remote doesn't have yet, so the other scan path runs."""
+    With new_branch, the change goes on a branch the remote doesn't have yet, so the other scan path runs.
+    With then_remove, the next commit deletes the file again, so only the history still holds it."""
     with tempfile.TemporaryDirectory() as tmp:
         origin, work = os.path.join(tmp, "origin.git"), os.path.join(tmp, "work")
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", origin], check=True)
@@ -288,6 +289,9 @@ def push_blocked(content, filename="note.txt", extra_config=None, template='cd "
         open(os.path.join(work, filename), "w").write(content)
         git(work, "add", ".")
         git(work, "commit", "-qm", "change")
+        if then_remove:
+            git(work, "rm", "-q", "-f", filename)
+            git(work, "commit", "-qm", "remove")
         payload = {"tool_input": {"command": template.format(os.path.join(work, subdir) if subdir else work)}}
         return run("pre_push_safety.sh", payload)[0] == 2
 
@@ -326,6 +330,10 @@ check("push blocks a .env in a non-ASCII folder on a new branch", push_blocked("
 check("push blocks a .env on a new branch", push_blocked("A=1\n", ".env", new_branch=True))
 check("push allows normal content in a non-ASCII folder", not push_blocked("hello\n", "資料/note.txt"))
 check("push allows normal content on a new branch", not push_blocked("hello\n", new_branch=True))
+check("push blocks a secret that a later commit deletes", push_blocked(f"value {FAKE_GITHUB}\n", then_remove=True))
+check("push blocks a deleted secret on a new branch", push_blocked(f"value {FAKE_GITHUB}\n", then_remove=True, new_branch=True))
+check("push blocks a .env that a later commit deletes", push_blocked("A=1\n", ".env", then_remove=True))
+check("push allows normal content that a later commit deletes", not push_blocked("hello\n", then_remove=True))
 check("push blocks an uppercase .ENV", push_blocked("A=1\n", ".ENV"))
 check("push blocks CREDENTIALS.JSON", push_blocked("{}\n", "CREDENTIALS.JSON"))
 check("push allows an uppercase .ENV.EXAMPLE", not push_blocked("A=YOUR_KEY_HERE\n", ".ENV.EXAMPLE"))
