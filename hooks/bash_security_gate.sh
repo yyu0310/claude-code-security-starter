@@ -59,10 +59,13 @@ import os, re, shlex, sys
 
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
 PUNCT = set(";|&()<>\n")
-# Words that only start the real command. The value lists options that take an argument.
-WRAPPERS = {"sudo": {"-u", "-g"}, "nice": {"-n"}, "command": set(), "builtin": set(), "exec": set(),
-            "nohup": set(), "time": set(), "!": set(), "{": set(), "if": set(), "then": set(),
-            "else": set(), "elif": set(), "do": set(), "while": set(), "until": set()}
+# Words that only start the real command. Each value is (options that take an argument, plain
+# arguments to skip before the command, such as the duration after timeout).
+NONE = (set(), 0)
+WRAPPERS = {"sudo": ({"-u", "-g"}, 0), "nice": ({"-n"}, 0), "timeout": ({"-s", "-k"}, 1), "watch": ({"-n"}, 0),
+            "stdbuf": ({"-i", "-o", "-e"}, 0), "arch": ({"-e", "-d"}, 0), "caffeinate": ({"-t", "-w"}, 0),
+            "command": NONE, "builtin": NONE, "exec": NONE, "nohup": NONE, "time": NONE, "!": NONE, "{": NONE,
+            "if": NONE, "then": NONE, "else": NONE, "elif": NONE, "do": NONE, "while": NONE, "until": NONE}
 ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 # Variable names that hold secrets. "pat" and "pwd" count only as words (GH_PAT, DB_PWD), so PATH,
 # PWD and OLDPWD stay allowed.
@@ -84,9 +87,13 @@ def check(seg):
             return []
         verb, args = os.path.basename(seg[0]).lower(), seg[1:]  # macOS runs ENV and PrintEnv as env and printenv
         if verb in WRAPPERS:
+            value_options, skip = WRAPPERS[verb]
             seg = args
             while seg and seg[0].startswith("-"):
-                seg = seg[2:] if seg[0] in WRAPPERS[verb] else seg[1:]
+                seg = seg[2:] if seg[0] in value_options else seg[1:]
+            seg = seg[skip:]
+            if verb == "watch":  # watch runs its arguments as one shell command
+                return hits(" ".join(seg))
         elif verb == "env":
             i = 0
             while i < len(args) and (args[i].startswith("-") or ASSIGN.match(args[i])):

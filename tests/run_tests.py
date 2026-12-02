@@ -157,6 +157,14 @@ for command in ["printenv OPENAI_API_KEY", "printenv GITHUB_TOKEN", "printenv aw
 for command in ["printenv HOME", "printenv PATH", "printenv PYTHONPATH", "printenv SHELL USER", "printenv LANG", "printenv PATCH_LEVEL",
                 "printenv PWD", "printenv OLDPWD", "declare -p HOME", "typeset -p PATH", "declare -x API_KEY=abc"]:
     check(f"gate allows printenv of a plain variable: {command}", gate(command) == "allow")
+# Wrapper commands that just run the next command.
+for command in ["timeout 5 env", "timeout -k 1 5 printenv", "timeout 5s env", "watch -n 1 env", "watch 'env | sort'", "stdbuf -oL env",
+                "stdbuf -o L printenv", "arch -arm64 env", "arch -x86_64 printenv", "caffeinate -i env", "caffeinate -t 5 printenv",
+                "timeout 5 printenv OPENAI_API_KEY"]:
+    check(f"gate sees through a wrapper: {command}", gate(command) == "deny")
+for command in ["timeout 5 python3 main.py", "timeout 5 env FOO=1 make", "watch -n 1 ls", "stdbuf -oL python3 main.py",
+                "arch -arm64 python3 main.py", "caffeinate -i make", "caffeinate -t 5 printenv HOME", "timeout 5 printenv PATH"]:
+    check(f"gate allows a wrapped harmless command: {command}", gate(command) == "allow")
 # More secret-looking names, and declare -p or typeset -p on them.
 for command in ["printenv MY_PASS", "printenv PGPASSWORD", "printenv DB_PWD", "printenv AUTH_HEADER", "printenv DATABASE_URL",
                 "declare -p API_KEY", "typeset -p GH_TOKEN", "declare -p DB_PASSWORD", "declare -px SECRET_VALUE", "typeset -p DATABASE_URL"]:
