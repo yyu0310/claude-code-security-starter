@@ -111,6 +111,16 @@ code, out, _ = run("bash_security_gate.sh", {"tool_input": {"command": "rm -rf x
 reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
 check("gate joins several ask reasons into valid JSON", code == 0 and "rm -rf" in reason and "reset --hard" in reason)
 
+# Commands that print every variable or a login token are denied. Naming one variable is fine.
+for command in ["env", "printenv", "export", "export -p", "declare -p", "declare -x", "typeset -p", "set", "gh auth token",
+                "env | sort", "/usr/bin/env", "sudo env", "FOO=1 env", "env -i", "env FOO=1", "cd x && env", "echo $(printenv)",
+                "bash -c 'env'", "env 2>&1 | head", "ls; set", "gh auth status --show-token"]:
+    check(f"gate denies an environment dump: {command}", gate(command) == "deny")
+for command in ["env FOO=1 python3 main.py", "env -u FOO make", "printenv HOME", "printenv HOME PATH", "export FOO=1", "export FOO",
+                "declare -p FOO", "declare -x FOO=1", "set -e", "set -o pipefail", "gh auth status", "gh auth login",
+                "echo env", "git commit -m 'set up env'", "python3 -c 'd = defaultdict(set)'", "ls > env.txt"]:
+    check(f"gate allows a single variable or a setting: {command}", gate(command) == "allow")
+
 with tempfile.TemporaryDirectory() as tmp:
     for name in ("bash_security_gate.sh", "block_sensitive_read.sh", "block_sensitive_write.sh"):
         shutil.copy(os.path.join(HOOKS, name), tmp)

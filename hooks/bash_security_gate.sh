@@ -47,6 +47,102 @@ if printf '%s' "$COMMAND" | grep -qE 'git[[:space:]]+([^;|&]*[[:space:]])?push([
   ask "This is a force push, which rewrites history on the remote."
 fi
 
+# ── Environment dumps ─────────────────────────────────────────────────────────
+# env, printenv, export -p, declare -p, set and gh auth token print every variable or a login token
+# into the conversation. Naming one variable (printenv HOME, env FOO=1 cmd, export FOO=1) is fine.
+# The check reads shell words, so a quoted "env" or python's defaultdict(set) doesn't trigger it.
+# Known gaps: alias, xargs env, and any command that builds the word at run time.
+ENV_DUMP_CHECK='
+import os, re, shlex, sys
+
+SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
+PUNCT = set(";|&()<>\n")
+# Words that only start the real command. The value lists options that take an argument.
+WRAPPERS = {"sudo": {"-u", "-g"}, "nice": {"-n"}, "command": set(), "builtin": set(), "exec": set(),
+            "nohup": set(), "time": set(), "!": set(), "{": set(), "if": set(), "then": set(),
+            "else": set(), "elif": set(), "do": set(), "while": set(), "until": set()}
+ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+
+
+def tokens(text):
+    lex = shlex.shlex(text.replace("`", ";"), posix=True, punctuation_chars=";|&()<>\n")
+    lex.whitespace, lex.commenters, lex.whitespace_split = " \t\r", "", True
+    return list(lex)
+
+
+def check(seg):
+    seg = list(seg)
+    while True:
+        while seg and ASSIGN.match(seg[0]):
+            seg.pop(0)
+        if not seg:
+            return []
+        verb, args = os.path.basename(seg[0]), seg[1:]
+        if verb in WRAPPERS:
+            seg = args
+            while seg and seg[0].startswith("-"):
+                seg = seg[2:] if seg[0] in WRAPPERS[verb] else seg[1:]
+        elif verb == "env":
+            i = 0
+            while i < len(args) and (args[i].startswith("-") or ASSIGN.match(args[i])):
+                i += 2 if args[i] in ("-u", "-C", "-S") else 1
+            if i >= len(args):
+                return ["env"]
+            seg = args[i:]
+        else:
+            break
+    pos = [a for a in args if not a.startswith("-")]
+    flags = "".join(a[1:] for a in args if a.startswith("-") and not a.startswith("--"))
+    if verb == "printenv" and not pos:
+        return ["printenv"]
+    if verb == "export" and (not pos or "p" in flags):
+        return ["export"]
+    if verb in ("declare", "typeset") and not pos and (not args or "p" in flags or "x" in flags):
+        return [verb]
+    if verb == "set" and not args:
+        return ["set"]
+    if verb == "gh" and (args[:2] == ["auth", "token"]
+                         or (args[:2] == ["auth", "status"] and ("-t" in args or "--show-token" in args))):
+        return ["gh auth token"]
+    if verb in SHELLS:
+        for i, arg in enumerate(args[:-1]):
+            if re.fullmatch(r"-[a-z]*c", arg):
+                return hits(args[i + 1])
+    if verb == "eval":
+        return hits(" ".join(args))
+    return []
+
+
+def hits(text):
+    try:
+        words = tokens(text)
+    except ValueError:  # unbalanced quotes: fall back to splitting on separators
+        words = [w for part in re.split(r"[;&|()`\n<>]", text) for w in part.split() + [";"]]
+    found, seg, skip = [], [], False
+    for word in words + [";"]:
+        if skip:  # the file name after a redirect
+            skip = False
+        elif word and set(word) <= PUNCT:
+            if set(word) & set("<>") and set(word) <= set("<>&"):
+                if seg and seg[-1].isdigit():  # the 2 in 2>&1
+                    seg.pop()
+                skip = True
+            found += check(seg)
+            seg = []
+        else:
+            seg.append(word)
+    return found
+
+
+print(" ".join(hits(sys.stdin.read())))
+'
+ENV_HIT=$(printf '%s' "$COMMAND" | python3 -c "$ENV_DUMP_CHECK" 2>/dev/null)
+if [ -n "$ENV_HIT" ]; then
+  echo "🚫 [bash-gate] This command prints every environment variable or a login token ($ENV_HIT), so secrets would reach the model." >&2
+  echo "🚫 [bash-gate] Name the variable you need, for example printenv HOME. To set one for a command, use FOO=1 command." >&2
+  exit 2
+fi
+
 # ── Sensitive files ───────────────────────────────────────────────────────────
 PATTERN='\.env([^a-zA-Z0-9_-]|$)|\.clasprc|credentials\.json|service-account\.json'
 
